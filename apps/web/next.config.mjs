@@ -2,8 +2,6 @@
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
-  // Expõe automaticamente SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY para o cliente
-  // caso o usuário utilize a nomenclatura nova do Supabase na Vercel
   env: {
     SUPABASE_URL:
       process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -33,6 +31,7 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: [
+          { key: 'X-Robots-Tag',              value: 'noindex, nofollow, noarchive, nosnippet' },
           { key: 'X-Content-Type-Options',    value: 'nosniff' },
           { key: 'X-Frame-Options',           value: 'DENY' },
           { key: 'Referrer-Policy',           value: 'strict-origin-when-cross-origin' },
@@ -40,14 +39,12 @@ const nextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
         ],
       },
-      // Rotas autenticadas da plataforma: proibir cache público em CDNs compartilhadas
       {
-        source: '/(articulacao|legislativo|emendas|editais|analytics|atividade|votes|comissoes|demandas|presenca|despesas|discursos|frentes|admin)(.*)',
+        source: '/(|territorio|presenca|demandas|emendas|legislativo|editais|cota|admin|articulacao|despesas|votes|comissoes|discursos|frentes|atividade|analytics)(.*)',
         headers: [
           { key: 'Cache-Control', value: 'private, no-cache, no-store, must-revalidate' },
         ],
       },
-      // Assets estáticos com hash imutável
       {
         source: '/_next/static/(.*)',
         headers: [

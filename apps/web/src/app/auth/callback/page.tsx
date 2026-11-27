@@ -127,24 +127,21 @@ function CallbackHandler() {
 
   if (errorMsg) {
     return (
-      <div className="min-h-screen bg-sidebar-bg flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
         <div className="relative w-full max-w-sm animate-fade-in-up">
-          <div className="text-center mb-8">
-            <div className="inline-block bg-white rounded-2xl px-6 py-4 shadow-lg mb-4">
-              <Image src="/LOGO-LUIZIANNE-03.png" alt="Deputada Federal Luizianne" width={240} height={48} className="h-12 w-auto" />
+          <div className="text-center mb-6">
+            <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
+              <Image src="/LOGO-LUIZIANNE-03.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
             </div>
-            <p className="text-slate-400 text-sm mt-1">Plataforma da Equipe</p>
+            <p className="text-slate-500 text-xs mt-0.5">Senadora Luizianne Lins · Plataforma Interna</p>
           </div>
-          <div className="bg-white rounded-2xl shadow-2xl p-8 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-6 h-6 text-red-500" />
+          <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-6 sm:p-7 text-center">
+            <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-200 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-5 h-5 text-brand-600" />
             </div>
             <h2 className="text-base font-semibold text-slate-900 mb-2">Link inválido</h2>
             <p className="text-sm text-slate-500 mb-6">{errorMsg}</p>
-            <a
-              href="/login"
-              className="inline-flex items-center justify-center w-full px-4 py-2.5 rounded-lg bg-brand-700 text-white text-sm font-medium hover:bg-brand-800 transition-colors"
-            >
+            <a href="/login" className="btn-primary w-full">
               Voltar ao login
             </a>
           </div>
@@ -158,14 +155,14 @@ function CallbackHandler() {
 
 function LoadingScreen() {
   return (
-    <div className="min-h-screen bg-sidebar-bg flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
       <div className="relative w-full max-w-sm animate-fade-in-up text-center">
-        <div className="inline-block bg-white rounded-2xl px-6 py-4 shadow-lg mb-2">
-          <Image src="/LOGO-LUIZIANNE-03.png" alt="Deputada Federal Luizianne" width={240} height={48} className="h-12 w-auto" />
+        <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-4">
+          <Image src="/LOGO-LUIZIANNE-03.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
         </div>
-        <div className="bg-white rounded-2xl shadow-2xl p-8 flex flex-col items-center gap-3">
-          <Loader2 className="w-7 h-7 text-brand-700 animate-spin" />
-          <p className="text-sm font-medium text-slate-700">Verificando acesso…</p>
+        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-7 flex flex-col items-center gap-2.5">
+          <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+          <p className="text-sm font-medium text-slate-800">Verificando acesso…</p>
           <p className="text-xs text-slate-400">Aguarde um instante.</p>
         </div>
       </div>

@@ -53,6 +53,14 @@ export class JwtAuthGuard implements CanActivate {
     return undefined;
   }
 
+  private matchesSecretTimingSafe(candidate: string | undefined, secret: string | undefined): boolean {
+    if (!candidate || !secret) return false;
+    const a = Buffer.from(candidate.trim(), 'utf8');
+    const b = Buffer.from(secret.trim(), 'utf8');
+    if (a.length === 0 || a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
@@ -61,6 +69,17 @@ export class JwtAuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest();
+
+    // Permite chamadas servidor-para-servidor autenticadas com x-admin-token em tempo constante
+    const rawAdminHeader = request.headers?.['x-admin-token'];
+    if (
+      typeof rawAdminHeader === 'string' &&
+      this.matchesSecretTimingSafe(rawAdminHeader, process.env.ADMIN_TOKEN)
+    ) {
+      request.user = { sub: 'internal-admin', role: 'service_admin' };
+      return true;
+    }
+
     const token = this.extractToken(request);
 
     if (!token) {
@@ -78,13 +97,38 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const payload = await this.verifyJwt(token);
+      const rawClientAnon = request.headers?.['x-supabase-anon-key'];
+      const safeHeaderAnon =
+        typeof rawClientAnon === 'string' && /^[A-Za-z0-9._-]{16,512}$/.test(rawClientAnon.trim())
+          ? rawClientAnon.trim()
+          : undefined;
+      const payload = await this.verifyJwt(token, safeHeaderAnon);
       request.user = payload;
       return true;
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       this.logger.debug(`JWT validation failed: ${msg}`);
       throw new UnauthorizedException('Token inválido ou expirado');
+    }
+  }
+
+  async verifyRequestJwt(request: Record<string, any>): Promise<Record<string, unknown> | null> {
+    if (request.user && typeof request.user === 'object') {
+      return request.user as Record<string, unknown>;
+    }
+    const token = this.extractToken(request);
+    if (!token) return null;
+    try {
+      const rawClientAnon = request.headers?.['x-supabase-anon-key'];
+      const safeHeaderAnon =
+        typeof rawClientAnon === 'string' && /^[A-Za-z0-9._-]{16,512}$/.test(rawClientAnon.trim())
+          ? rawClientAnon.trim()
+          : undefined;
+      const payload = await this.verifyJwt(token, safeHeaderAnon);
+      request.user = payload;
+      return payload;
+    } catch {
+      return null;
     }
   }
 
@@ -103,7 +147,10 @@ export class JwtAuthGuard implements CanActivate {
     return null;
   }
 
-  private async verifyJwt(token: string): Promise<Record<string, unknown>> {
+  private async verifyJwt(
+    token: string,
+    headerAnonKey?: string,
+  ): Promise<Record<string, unknown>> {
     // 1. Verificação local HMAC-SHA256 (zero latência de rede)
     if (this.jwtSecret) {
       const localResult = this.tryVerifyHmacJwt(token, this.jwtSecret);
@@ -126,11 +173,12 @@ export class JwtAuthGuard implements CanActivate {
       return jwksResult;
     }
 
-    // 3. Fallback para validação remota no Supabase Auth API (/auth/v1/user)
+    // 3. Fallback seguro no endpoint oficial do projeto Supabase (/auth/v1/user em supabaseUrl confiável)
     const anonKey =
       process.env.SUPABASE_PUBLISHABLE_KEY ??
       process.env.SUPABASE_ANON_KEY ??
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      headerAnonKey;
 
     if (!supabaseUrl || !anonKey) {
       throw new Error('Invalid JWT signature and no Supabase API fallback configured');

@@ -22,6 +22,13 @@ async function bootstrap() {
     cors: {
       origin: corsOrigin,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-supabase-anon-key',
+        'x-admin-token',
+        'x-cron-secret',
+      ],
       credentials: true,
     },
   });
@@ -33,11 +40,12 @@ async function bootstrap() {
     httpAdapter.disable('x-powered-by');
   }
 
-  // Headers de segurança HTTP
+  // Headers de segurança HTTP e bloqueio total de indexação (100% interno)
   app.use((_req: any, res: any, next: () => void) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (isProduction) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

@@ -28,72 +28,76 @@ async function main() {
     idleTimeoutMillis: 10_000,
   });
 
-  // Verify connectivity before proceeding
   try {
-    await pool.query('SELECT 1');
-  } catch (e) {
-    console.error('[migrate] cannot connect to database:', e.message);
-    await pool.end();
-    process.exit(1);
-  }
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      id          SERIAL PRIMARY KEY,
-      filename    TEXT UNIQUE NOT NULL,
-      applied_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
-
-  const root =
-    process.env.MIGRATIONS_DIR ??
-    path.resolve(__dirname, '../../../db/migrations');
-
-  if (!fs.existsSync(root)) {
-    console.error('[migrate] migrations directory not found:', root);
-    await pool.end();
-    process.exit(1);
-  }
-
-  const files = fs
-    .readdirSync(root)
-    .filter((f) => f.endsWith('.sql'))
-    .sort();
-
-  let applied = 0;
-  for (const file of files) {
-    const { rowCount } = await pool.query(
-      'SELECT 1 FROM schema_migrations WHERE filename = $1',
-      [file],
-    );
-    if (rowCount) {
-      console.log('  skip', file);
-      continue;
+    // Verify connectivity before proceeding
+    try {
+      await pool.query('SELECT 1');
+    } catch (e) {
+      console.error('[migrate] cannot connect to database:', e.message);
+      process.exitCode = 1;
+      return;
     }
 
-    const sql = fs.readFileSync(path.join(root, file), 'utf8');
-    console.log(' apply', file);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id          SERIAL PRIMARY KEY,
+        filename    TEXT UNIQUE NOT NULL,
+        applied_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `);
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(sql);
-      await client.query(
-        'INSERT INTO schema_migrations (filename) VALUES ($1)',
+    const root =
+      process.env.MIGRATIONS_DIR ??
+      path.resolve(__dirname, '../../../db/migrations');
+
+    if (!fs.existsSync(root)) {
+      console.error('[migrate] migrations directory not found:', root);
+      process.exitCode = 1;
+      return;
+    }
+
+    const files = fs
+      .readdirSync(root)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+
+    let applied = 0;
+    for (const file of files) {
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM schema_migrations WHERE filename = $1',
         [file],
       );
-      await client.query('COMMIT');
-      applied++;
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      console.error(`[migrate] WARN/FAILED on ${file}: ${e.message} — continuing with next migration`);
-    } finally {
-      client.release();
-    }
-  }
+      if (rowCount) {
+        console.log('  skip', file);
+        continue;
+      }
 
-  await pool.end();
-  console.log(`[migrate] done. ${applied} migration(s) applied, ${files.length - applied} skipped.`);
+      const sql = fs.readFileSync(path.join(root, file), 'utf8');
+      console.log(' apply', file);
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(sql);
+        await client.query(
+          'INSERT INTO schema_migrations (filename) VALUES ($1)',
+          [file],
+        );
+        await client.query('COMMIT');
+        applied++;
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        console.error(`[migrate] FAILED on ${file}: ${e.message}`);
+        throw e;
+      } finally {
+        client.release();
+      }
+    }
+
+    console.log(`[migrate] done. ${applied} migration(s) applied, ${files.length - applied} skipped.`);
+  } finally {
+    await pool.end().catch(() => undefined);
+  }
 }
 
 main().catch((e) => {

@@ -53,7 +53,10 @@ export class OutboxWorker {
       }
 
       let dispatched = 0;
-      for (const row of rows) {
+      for (let idx = 0; idx < rows.length; idx++) {
+        const row = rows[idx];
+        const sp = `sp_outbox_${idx}`;
+        await client.query(`SAVEPOINT ${sp}`);
         try {
           await this.events.emit({
             type: row.type,
@@ -66,8 +69,12 @@ export class OutboxWorker {
             `UPDATE outbox_events SET processed_at = NOW() WHERE id = $1`,
             [row.id],
           );
+          await client.query(`RELEASE SAVEPOINT ${sp}`);
           dispatched++;
         } catch (e: any) {
+          // Restaura o estado limpo da transação antes de gravar a falha (evita erro Postgres 25P02)
+          await client.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => undefined);
+
           const nextAttempt = (row.attempts || 0) + 1;
           const errMsg = String(e.message || e).slice(0, 500);
           if (nextAttempt >= 5) {
@@ -75,13 +82,19 @@ export class OutboxWorker {
           } else {
             this.logger.error(`Failed to dispatch event ${row.id} (type=${row.type}, attempt=${nextAttempt}/5): ${errMsg}`);
           }
-          await client.query(
-            `UPDATE outbox_events
-             SET attempts = COALESCE(attempts, 0) + 1,
-                 last_error = $2
-             WHERE id = $1`,
-            [row.id, errMsg],
-          ).catch(() => undefined);
+
+          const errSp = `${sp}_err`;
+          await client.query(`SAVEPOINT ${errSp}`).catch(() => undefined);
+          await client
+            .query(
+              `UPDATE outbox_events
+               SET attempts = COALESCE(attempts, 0) + 1,
+                   last_error = $2
+               WHERE id = $1`,
+              [row.id, errMsg],
+            )
+            .then(() => client!.query(`RELEASE SAVEPOINT ${errSp}`))
+            .catch(() => client!.query(`ROLLBACK TO SAVEPOINT ${errSp}`).catch(() => undefined));
         }
       }
       await client.query('COMMIT');

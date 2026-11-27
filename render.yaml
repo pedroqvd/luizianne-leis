@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: luizianne-api
+    name: luizianne-leis
     runtime: docker
     plan: free
     region: oregon
@@ -26,6 +26,16 @@ services:
         value: "60000"
       - key: RATE_LIMIT_MAX
         value: "120"
+      # Senado Federal — Ciclo 2027–2035
+      - key: SENADO_API_BASE_URL
+        value: "https://legis.senado.leg.br/dadosabertos"
+      - key: SENADO_PARLAMENTAR_NOME
+        value: "Luizianne Lins"
+      - key: SENADO_CRON
+        value: "15 */6 * * *"
+      - key: SENADO_API_MIN_DELAY_MS
+        value: "200"
+      # Acervo Histórico Câmara (2015–2027)
       - key: TARGET_DEPUTY_EXTERNAL_ID
         value: "178866"
       - key: TARGET_DEPUTY_NAME
@@ -42,10 +52,8 @@ services:
         value: "5"
       - key: PG_POOL_MIN
         value: "1"
-      # Câmara API — rate-limit safety
       - key: CAMARA_API_MIN_DELAY_MS
         value: "200"
-      # Ingestion backfill start date
       - key: INGEST_DATA_INICIO
         value: "2015-02-01"
       # PNCP — Portal Nacional de Contratações Públicas
@@ -60,7 +68,6 @@ services:
         value: "0 3 * * 5"
       - key: EMENDAS_ORC_START_YEAR
         value: "2015"
-      # Cron schedules for new modules
       - key: CEAP_CRON
         value: "0 4 1 * *"
       - key: DISCURSOS_CRON
@@ -75,17 +82,20 @@ services:
         value: "0 */6 * * *"
       - key: EDITAIS_ALERT_CRON
         value: "0 8 * * *"
-      # SSL — Supabase requires TLS; auto-detected by hostname, explicit override available
       - key: PG_SSL_REJECT_UNAUTHORIZED
         value: "true"
       - key: REDIS_TLS_REJECT_UNAUTHORIZED
         value: "true"
-      # set these as secrets in the Render dashboard:
+      # Secrets configured in Render dashboard:
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
         sync: false
       - key: ADMIN_TOKEN
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: SENADO_PARLAMENTAR_CODIGO
         sync: false
       - key: CORS_ORIGINS
         sync: false

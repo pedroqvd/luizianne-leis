@@ -26,6 +26,8 @@ import { EmendasOrcIngestion } from '../emendas-orc/emendas-orc.ingestion';
 import { CeapIngestion } from '../ceap/ceap.ingestion';
 import { DiscursosIngestion } from '../discursos/discursos.ingestion';
 import { FrentesIngestion } from '../frentes/frentes.ingestion';
+import { SenadoIngestion } from '../senado/senado.ingestion';
+import { SenadoApiClient } from '../senado/senado-api.client';
 import { AdminGuard } from './admin.guard';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,8 +39,14 @@ function assertValidIsoDate(val: string | undefined, paramName: string): void {
   }
 }
 
+/**
+ * Controller administrativo e de crons autenticado 100% via AdminGuard
+ * (CRON_SECRET / ADMIN_TOKEN com timingSafeEqual ou JWT de administrador).
+ * Nenhum endpoint público de seed ou leitura anônima é exposto.
+ */
 @ApiTags('admin')
 @Public()
+@UseGuards(AdminGuard)
 @Controller('admin')
 export class AdminController implements OnApplicationBootstrap {
   private readonly logger = new Logger(AdminController.name);
@@ -54,6 +62,8 @@ export class AdminController implements OnApplicationBootstrap {
     private readonly ceapIngestion: CeapIngestion,
     private readonly discursosIngestion: DiscursosIngestion,
     private readonly frentesIngestion: FrentesIngestion,
+    private readonly senadoIngestion: SenadoIngestion,
+    private readonly senadoClient: SenadoApiClient,
     private readonly absence: AbsenceTrackerService,
     private readonly laws: LawsAlertService,
   ) {}
@@ -90,20 +100,22 @@ export class AdminController implements OnApplicationBootstrap {
   }> {
     const { rows } = await this.pool.query(`
       SELECT
-        (SELECT COUNT(*)::int FROM editais)               AS editais_cnt,
-        (SELECT MAX(updated_at) FROM editais)             AS editais_last,
-        (SELECT COUNT(*)::int FROM propositions)          AS props_cnt,
-        (SELECT MAX(updated_at) FROM propositions)        AS props_last,
-        (SELECT COUNT(*)::int FROM v_deputy_productivity) AS mv_cnt,
-        (SELECT COUNT(*)::int FROM frentes_parlamentares) AS frentes_cnt,
-        (SELECT MAX(updated_at) FROM frentes_parlamentares) AS frentes_last,
-        (SELECT COUNT(*)::int FROM discursos)             AS discursos_cnt,
-        (SELECT MAX(updated_at) FROM discursos)           AS discursos_last,
-        (SELECT COUNT(*)::int FROM ceap_despesas)         AS ceap_cnt,
-        (SELECT MAX(updated_at) FROM ceap_despesas)       AS ceap_last,
-        (SELECT COUNT(*)::int FROM emendas_orcamentarias) AS emendas_cnt,
-        (SELECT MAX(updated_at) FROM emendas_orcamentarias) AS emendas_last,
-        (SELECT COUNT(*)::int FROM municipal_authorities WHERE role_type = 'prefeito' AND active = true) AS prefeitos_cnt
+        (SELECT COUNT(*)::int FROM editais)                  AS editais_cnt,
+        (SELECT MAX(updated_at) FROM editais)                AS editais_last,
+        (SELECT COUNT(*)::int FROM propositions)             AS props_cnt,
+        (SELECT MAX(updated_at) FROM propositions)           AS props_last,
+        (SELECT COUNT(*)::int FROM senado_materias)          AS senado_cnt,
+        (SELECT MAX(updated_at) FROM senado_materias)        AS senado_last,
+        (SELECT COUNT(*)::int FROM v_deputy_productivity)    AS mv_cnt,
+        (SELECT COUNT(*)::int FROM frentes_parlamentares)    AS frentes_cnt,
+        (SELECT MAX(updated_at) FROM frentes_parlamentares)  AS frentes_last,
+        (SELECT COUNT(*)::int FROM discursos)                AS discursos_cnt,
+        (SELECT MAX(updated_at) FROM discursos)              AS discursos_last,
+        (SELECT COUNT(*)::int FROM ceap_despesas)            AS ceap_cnt,
+        (SELECT MAX(updated_at) FROM ceap_despesas)          AS ceap_last,
+        (SELECT COUNT(*)::int FROM emendas_orcamentarias)    AS emendas_cnt,
+        (SELECT MAX(updated_at) FROM emendas_orcamentarias)  AS emendas_last,
+        (SELECT COUNT(*)::int FROM stakeholders WHERE type = 'prefeitura' AND active = true) AS prefeitos_cnt
     `);
     const st = rows[0] ?? {};
     const now = Date.now();
@@ -111,7 +123,6 @@ export class AdminController implements OnApplicationBootstrap {
     const HOUR = 3600_000;
     const triggered: string[] = [];
 
-    // 0. Se propositions já tem dados mas v_deputy_productivity está vazia, atualiza as views na hora
     if ((st.props_cnt ?? 0) > 0 && (st.mv_cnt ?? 0) === 0 && this.canTrigger('mv_refresh', 2 * 60_000)) {
       triggered.push('materialized_views');
       Promise.all([
@@ -122,42 +133,45 @@ export class AdminController implements OnApplicationBootstrap {
       ]).catch(() => undefined);
     }
 
-    // 1. Editais PNCP (vazio ou > 2h sem atualizar)
+    // 1. Senado Federal (a cada 2h ou se vazio)
+    const senadoEmpty = (st.senado_cnt ?? 0) === 0;
+    if ((senadoEmpty || ageMs(st.senado_last) > 2 * HOUR) && this.canTrigger('senado', senadoEmpty ? 5 * 60_000 : 1 * HOUR)) {
+      triggered.push('senado');
+      this.senadoIngestion.syncAll().catch((e) =>
+        this.logger.warn(`[AutoSync] Senado sync failed: ${e.message}`),
+      );
+    }
+
+    // 2. Editais PNCP
     const editaisEmpty = (st.editais_cnt ?? 0) === 0;
     if ((editaisEmpty || ageMs(st.editais_last) > 2 * HOUR) && this.canTrigger('editais', editaisEmpty ? 3 * 60_000 : 1 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering editais sync (cnt=${st.editais_cnt})...`);
       triggered.push('editais');
       this.editaisIngestion.run().catch((e) =>
         this.logger.warn(`[AutoSync] Editais sync failed: ${e.message}`),
       );
     }
 
-    // 2. Proposições, Votações, Comissões e Ausências (vazio ou > 2h sem atualizar)
+    // 3. Acervo Câmara
     const propsEmpty = (st.props_cnt ?? 0) === 0;
-    if ((propsEmpty || ageMs(st.props_last) > 2 * HOUR) && this.canTrigger('propositions', propsEmpty ? 3 * 60_000 : 1 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering Câmara full sync (cnt=${st.props_cnt})...`);
+    if ((propsEmpty || ageMs(st.props_last) > 6 * HOUR) && this.canTrigger('propositions', propsEmpty ? 3 * 60_000 : 2 * HOUR)) {
       triggered.push('propositions');
       this.queue.enqueueFullSync().catch((e) =>
         this.logger.warn(`[AutoSync] Full sync failed: ${e.message}`),
       );
-      this.absence.checkRecentAbsences(14).catch(() => undefined);
-      this.laws.checkApprovedLaws().catch(() => undefined);
     }
 
-    // 3. Frentes Parlamentares (vazio ou > 24h sem atualizar)
+    // 4. Frentes Parlamentares
     const frentesEmpty = (st.frentes_cnt ?? 0) === 0;
     if ((frentesEmpty || ageMs(st.frentes_last) > 24 * HOUR) && this.canTrigger('frentes', frentesEmpty ? 3 * 60_000 : 6 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering frentes sync (cnt=${st.frentes_cnt})...`);
       triggered.push('frentes');
       this.frentesIngestion.sync().catch((e) =>
         this.logger.warn(`[AutoSync] Frentes sync failed: ${e.message}`),
       );
     }
 
-    // 4. Discursos (vazio -> histórico desde 2015; ou > 4h -> recente)
+    // 5. Discursos Câmara
     const discursosEmpty = (st.discursos_cnt ?? 0) === 0;
-    if ((discursosEmpty || ageMs(st.discursos_last) > 4 * HOUR) && this.canTrigger('discursos', discursosEmpty ? 3 * 60_000 : 2 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering discursos sync (cnt=${st.discursos_cnt})...`);
+    if ((discursosEmpty || ageMs(st.discursos_last) > 6 * HOUR) && this.canTrigger('discursos', discursosEmpty ? 3 * 60_000 : 3 * HOUR)) {
       triggered.push('discursos');
       const task = discursosEmpty
         ? this.discursosIngestion.syncHistorical()
@@ -165,10 +179,9 @@ export class AdminController implements OnApplicationBootstrap {
       task.catch((e) => this.logger.warn(`[AutoSync] Discursos sync failed: ${e.message}`));
     }
 
-    // 5. CEAP Despesas (vazio -> histórico por legislaturas; ou > 4h -> recente)
+    // 6. Cota Parlamentar
     const ceapEmpty = (st.ceap_cnt ?? 0) === 0;
-    if ((ceapEmpty || ageMs(st.ceap_last) > 4 * HOUR) && this.canTrigger('ceap', ceapEmpty ? 3 * 60_000 : 2 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering CEAP sync (cnt=${st.ceap_cnt})...`);
+    if ((ceapEmpty || ageMs(st.ceap_last) > 6 * HOUR) && this.canTrigger('ceap', ceapEmpty ? 3 * 60_000 : 3 * HOUR)) {
       triggered.push('ceap');
       const task = ceapEmpty
         ? this.ceapIngestion.syncHistorical()
@@ -176,27 +189,13 @@ export class AdminController implements OnApplicationBootstrap {
       task.catch((e) => this.logger.warn(`[AutoSync] CEAP sync failed: ${e.message}`));
     }
 
-    // 6. Emendas Orçamentárias (vazio ou > 24h sem atualizar)
+    // 7. Emendas Orçamentárias
     const emendasEmpty = (st.emendas_cnt ?? 0) === 0;
     if ((emendasEmpty || ageMs(st.emendas_last) > 24 * HOUR) && this.canTrigger('emendas', emendasEmpty ? 3 * 60_000 : 6 * HOUR)) {
-      this.logger.log(`[AutoSync:${source}] Triggering Emendas sync (cnt=${st.emendas_cnt})...`);
       triggered.push('emendas');
       this.emendasIngestion.run().catch((e) =>
         this.logger.warn(`[AutoSync] Emendas sync failed: ${e.message}`),
       );
-    }
-
-    // 7. Prefeitos do Ceará (184 municípios com dados oficiais 2025-2028)
-    const prefeitosEmpty = (st.prefeitos_cnt ?? 0) < 184;
-    if (prefeitosEmpty && this.canTrigger('seed_mayors', 15_000)) {
-      this.logger.log(`[AutoSync:${source}] Triggering 184 Ceará Mayors seeding (cnt=${st.prefeitos_cnt})...`);
-      triggered.push('prefeitos');
-      try {
-        const res = await this.seedMayors();
-        st.prefeitos_cnt = res.seeded;
-      } catch (e: any) {
-        this.logger.warn(`[AutoSync] Mayors seed failed: ${e.message}`);
-      }
     }
 
     return {
@@ -204,6 +203,7 @@ export class AdminController implements OnApplicationBootstrap {
       source,
       triggered,
       counts: {
+        senado_materias: st.senado_cnt ?? 0,
         editais: st.editais_cnt ?? 0,
         propositions: st.props_cnt ?? 0,
         frentes: st.frentes_cnt ?? 0,
@@ -229,34 +229,66 @@ export class AdminController implements OnApplicationBootstrap {
     return data;
   }
 
-  @UseGuards(AdminGuard)
+  @Get('integrations-health')
+  async integrationsHealth() {
+    const [senadora, { rows }] = await Promise.all([
+      this.senadoClient.resolveSenadora(),
+      this.pool.query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM senado_materias)            AS senado_materias,
+          (SELECT COUNT(*)::int FROM senado_votacoes)            AS senado_votacoes,
+          (SELECT COUNT(*)::int FROM senado_pronunciamentos)     AS senado_pronunciamentos,
+          (SELECT MAX(updated_at) FROM senado_materias)          AS senado_last_sync,
+          (SELECT COUNT(*)::int FROM propositions)               AS camara_propositions,
+          (SELECT MAX(updated_at) FROM propositions)             AS camara_last_sync,
+          (SELECT COUNT(*)::int FROM editais)                    AS pncp_editais,
+          (SELECT MAX(updated_at) FROM editais)                  AS pncp_last_sync,
+          (SELECT COUNT(*)::int FROM emendas_orcamentarias)      AS transparencia_emendas,
+          (SELECT MAX(updated_at) FROM emendas_orcamentarias)    AS transparencia_last_sync,
+          (SELECT COUNT(*)::int FROM ceap_despesas)              AS cota_despesas,
+          (SELECT MAX(updated_at) FROM ceap_despesas)            AS cota_last_sync,
+          (SELECT COUNT(*)::int FROM ceara_electoral_results WHERE election_year = 2026) AS tse_2026_municipios,
+          (SELECT COUNT(*)::int FROM outbox_events WHERE processed_at IS NULL AND COALESCE(attempts, 0) < 5) AS outbox_pending,
+          (SELECT COUNT(*)::int FROM outbox_events WHERE processed_at IS NULL AND COALESCE(attempts, 0) >= 5) AS outbox_dead_letter
+      `),
+    ]);
+
+    return {
+      ok: true,
+      checked_at: new Date().toISOString(),
+      senadora,
+      metrics: rows[0],
+    };
+  }
+
+  @Post('ingest-senado')
+  async triggerSenadoSync() {
+    return this.senadoIngestion.syncAll();
+  }
+
   @Post('ingest')
   async triggerIngest() {
     const job = await this.queue.enqueueFullSync();
     return { enqueued: true, jobId: job.id };
   }
 
-  @UseGuards(AdminGuard)
   @Post('reclassify')
   async reclassify(@Query('force') force?: string) {
     return this.classifier.reclassifyAll(force === 'true');
   }
 
-  @UseGuards(AdminGuard)
   @Post('ingest-editais')
   async triggerEditais() {
     const result = await this.editaisIngestion.ingest();
     return { ok: true, ...result };
   }
 
-  @UseGuards(AdminGuard)
   @Post('ingest-emendas-orc')
   async triggerEmendasOrc() {
     const result = await this.emendasIngestion.ingest();
     return { ok: true, ...result };
   }
 
-  @UseGuards(AdminGuard)
   @Post('check-absences')
   async triggerAbsences(@Query('days') days?: string) {
     const parsedDays = days ? Number(days) : 7;
@@ -265,11 +297,10 @@ export class AdminController implements OnApplicationBootstrap {
     return { ok: true, ...result };
   }
 
-  @UseGuards(AdminGuard)
   @Post('check-absences-historical')
   @HttpCode(202)
-  @ApiQuery({ name: 'from', required: false, type: String, example: '2015-02-01', description: 'Data início (padrão: INGEST_DATA_INICIO)' })
-  @ApiQuery({ name: 'to',   required: false, type: String, example: '2026-12-31', description: 'Data fim (padrão: hoje)' })
+  @ApiQuery({ name: 'from', required: false, type: String, example: '2015-02-01' })
+  @ApiQuery({ name: 'to',   required: false, type: String, example: '2026-12-31' })
   async triggerHistoricalAbsences(
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -282,13 +313,12 @@ export class AdminController implements OnApplicationBootstrap {
     });
     return {
       ok: true,
-      message: 'Historical absence backfill started in background. Check server logs for progress.',
+      message: 'Historical absence backfill started in background.',
       from: from ?? process.env.INGEST_DATA_INICIO ?? '2015-02-01',
       to: to ?? new Date().toISOString().slice(0, 10),
     };
   }
 
-  @UseGuards(AdminGuard)
   @Post('check-laws')
   async triggerLawsAlert() {
     const result = await this.laws.checkApprovedLaws();
@@ -309,7 +339,7 @@ export class AdminController implements OnApplicationBootstrap {
     const migrationFile = candidatePaths.find((p) => fs.existsSync(p));
     if (!migrationFile) {
       throw new Error(
-        `Arquivo de migração dos 184 prefeitos (019_seed_184_ceara_mayors.sql) não encontrado nos caminhos: ${candidatePaths.join(', ')}`,
+        `Arquivo de migração dos 184 prefeitos (019_seed_184_ceara_mayors.sql) não encontrado.`,
       );
     }
     const sql = fs.readFileSync(migrationFile, 'utf8');
@@ -317,19 +347,9 @@ export class AdminController implements OnApplicationBootstrap {
     const { rows } = await this.pool.query(
       `SELECT COUNT(*)::int as cnt FROM municipal_authorities WHERE role_type = 'prefeito' AND active = true`,
     );
-    const count = rows[0]?.cnt ?? 0;
-    this.logger.log(`184 Ceará Mayors seeded/upserted successfully. Total active mayors: ${count}`);
-    return { seeded: count };
+    return { seeded: rows[0]?.cnt ?? 0 };
   }
 
-  @Public()
-  @Get('seed-mayors')
-  async triggerSeedMayorsGet() {
-    const result = await this.seedMayors();
-    return { ok: true, ...result };
-  }
-
-  @UseGuards(AdminGuard)
   @Post('seed-mayors')
   async triggerSeedMayors() {
     const result = await this.seedMayors();

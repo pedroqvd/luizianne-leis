@@ -56,14 +56,20 @@ export class CeapIngestion {
       }
 
       this.logger.log(`CEAP sync start: externalId=${externalId} anoInicio=${anoInicio}`);
+      const buffer: Record<string, any>[] = [];
       for await (const item of this.api.iterDeputyExpenses(externalId, anoInicio)) {
-        try {
-          await this.repo.upsert(deputy.id, item);
-          inserted++;
-        } catch (e: any) {
-          this.logger.warn(`CEAP upsert failed: ${e.message}`);
-          errors++;
+        buffer.push(item);
+        if (buffer.length >= 100) {
+          const batch = buffer.splice(0, buffer.length);
+          const res = await this.repo.upsertBatch(deputy.id, batch, 'CD');
+          inserted += res.upserted;
+          errors += res.errors;
         }
+      }
+      if (buffer.length > 0) {
+        const res = await this.repo.upsertBatch(deputy.id, buffer, 'CD');
+        inserted += res.upserted;
+        errors += res.errors;
       }
       await this.cache.invalidate('ceap:*');
     } finally {

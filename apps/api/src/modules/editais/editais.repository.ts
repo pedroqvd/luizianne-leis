@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
-import { FEDERAL_MINISTRIES_CATALOG, type MinisterioDef } from './federal-ministries.catalog';
+import { FEDERAL_MINISTRIES_CATALOG } from './federal-ministries.catalog';
 
 export interface EditalFilter {
   ministerio?: string;

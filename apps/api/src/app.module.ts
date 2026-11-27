@@ -23,8 +23,9 @@ import { DemandasModule } from './modules/demandas/demands.module';
 import { CeapModule } from './modules/ceap/ceap.module';
 import { DiscursosModule } from './modules/discursos/discursos.module';
 import { FrentesModule } from './modules/frentes/frentes.module';
+import { SenadoModule } from './modules/senado/senado.module';
+import { GabineteModule } from './modules/gabinete/gabinete.module';
 
-// FIX #2: Guard JWT global
 import { JwtAuthGuard } from './infra/auth';
 
 @Module({
@@ -57,9 +58,12 @@ import { JwtAuthGuard } from './infra/auth';
     CeapModule,
     DiscursosModule,
     FrentesModule,
+    SenadoModule,
+    GabineteModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
 export class AppModule {}

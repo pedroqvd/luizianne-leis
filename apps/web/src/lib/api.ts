@@ -51,8 +51,18 @@ export async function api<T>(path: string, init?: RequestInit, retries = 1): Pro
       'content-type': 'application/json',
       ...((init?.headers as Record<string, string>) ?? {}),
     };
+    const pubKey =
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      '';
+    if (pubKey) {
+      headers['x-supabase-anon-key'] = pubKey;
+    }
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
+    } else if (typeof window === 'undefined' && process.env.ADMIN_TOKEN?.trim()) {
+      headers['x-admin-token'] = process.env.ADMIN_TOKEN.trim();
     }
 
     const url = buildEndpointUrl(path);

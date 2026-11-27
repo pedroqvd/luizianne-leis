@@ -7,6 +7,7 @@ import { EmendasOrcModule } from '../emendas-orc/emendas-orc.module';
 import { CeapModule } from '../ceap/ceap.module';
 import { DiscursosModule } from '../discursos/discursos.module';
 import { FrentesModule } from '../frentes/frentes.module';
+import { SenadoModule } from '../senado/senado.module';
 import { AdminGuard } from './admin.guard';
 
 @Module({
@@ -18,8 +19,10 @@ import { AdminGuard } from './admin.guard';
     CeapModule,
     DiscursosModule,
     FrentesModule,
+    SenadoModule,
   ],
   controllers: [AdminController],
   providers: [AdminGuard],
+  exports: [AdminGuard],
 })
 export class AdminModule {}

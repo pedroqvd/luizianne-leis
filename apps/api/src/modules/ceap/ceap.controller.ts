@@ -5,7 +5,6 @@ import { CeapService } from './ceap.service';
 import { CeapIngestion } from './ceap.ingestion';
 
 @ApiTags('ceap')
-@Public()
 @Controller('ceap')
 export class CeapController {
   constructor(
@@ -14,12 +13,14 @@ export class CeapController {
   ) {}
 
   @Get()
+  @ApiQuery({ name: 'casa',   required: false, description: 'CD ou SF' })
   @ApiQuery({ name: 'ano',    required: false })
   @ApiQuery({ name: 'tipo',   required: false })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'limit',  required: false })
   @ApiQuery({ name: 'offset', required: false })
   list(
+    @Query('casa')   casa?: string,
     @Query('ano')    ano?: string,
     @Query('tipo')   tipo?: string,
     @Query('search') search?: string,
@@ -27,6 +28,7 @@ export class CeapController {
     @Query('offset') offset?: string,
   ) {
     return this.service.list({
+      casa:   casa === 'SF' || casa === 'CD' ? casa : undefined,
       ano:    ano    ? Number(ano)    : undefined,
       tipo,
       search,

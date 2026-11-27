@@ -1,36 +1,40 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Public } from '../../infra/auth';
 import { EmendasOrcService } from './emendas-orc.service';
 
 @ApiTags('emendas-orc')
-@Public()
 @Controller('emendas-orc')
 export class EmendasOrcController {
   constructor(private readonly service: EmendasOrcService) {}
 
   @Get()
-  @ApiQuery({ name: 'ano',    required: false })
-  @ApiQuery({ name: 'tipo',   required: false })
-  @ApiQuery({ name: 'uf',     required: false })
-  @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'limit',  required: false })
-  @ApiQuery({ name: 'offset', required: false })
+  @ApiQuery({ name: 'casa',          required: false })
+  @ApiQuery({ name: 'mandate_cycle', required: false })
+  @ApiQuery({ name: 'ano',           required: false })
+  @ApiQuery({ name: 'tipo',          required: false })
+  @ApiQuery({ name: 'uf',            required: false })
+  @ApiQuery({ name: 'search',        required: false })
+  @ApiQuery({ name: 'limit',         required: false })
+  @ApiQuery({ name: 'offset',        required: false })
   list(
-    @Query('ano')    ano?: string,
-    @Query('tipo')   tipo?: string,
-    @Query('uf')     uf?: string,
-    @Query('search') search?: string,
-    @Query('limit')  limit?: string,
-    @Query('offset') offset?: string,
+    @Query('casa')          casa?: string,
+    @Query('mandate_cycle') mandateCycle?: string,
+    @Query('ano')           ano?: string,
+    @Query('tipo')          tipo?: string,
+    @Query('uf')            uf?: string,
+    @Query('search')        search?: string,
+    @Query('limit')         limit?: string,
+    @Query('offset')        offset?: string,
   ) {
     return this.service.list({
-      ano:    ano    ? Number(ano)    : undefined,
+      casa:          casa === 'SF' || casa === 'CD' ? casa : undefined,
+      mandate_cycle: mandateCycle,
+      ano:           ano    ? Number(ano)    : undefined,
       tipo,
       uf,
       search,
-      limit:  limit  ? Number(limit)  : 60,
-      offset: offset ? Number(offset) : 0,
+      limit:         limit  ? Number(limit)  : 60,
+      offset:        offset ? Number(offset) : 0,
     });
   }
 

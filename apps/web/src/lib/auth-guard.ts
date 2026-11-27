@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { ALL_TAB_SLUGS, type TabSlug } from '@/lib/navigation';
+import { ALL_TAB_SLUGS, isTabAllowed, type TabSlug } from '@/lib/navigation';
 
 export interface UserAccessContext {
   userId: string | null;
@@ -126,8 +126,7 @@ export async function requireTabAccess(
     redirect('/login');
   }
 
-  const hasAccess =
-    ctx.isAdmin || ctx.allowedTabs === null || ctx.allowedTabs.includes(slug);
+  const hasAccess = ctx.isAdmin || isTabAllowed(slug, ctx.allowedTabs);
 
   if (!hasAccess) {
     if (options?.isAction) {

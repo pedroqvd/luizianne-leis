@@ -63,21 +63,16 @@ export default function SetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-sidebar-bg flex items-center justify-center p-4">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-brand-900/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-brand-900/10 rounded-full blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
       <div className="relative w-full max-w-sm animate-fade-in-up">
-        <div className="text-center mb-8">
-          <div className="inline-block bg-white rounded-2xl px-6 py-4 shadow-lg mb-4">
-            <Image src="/LOGO-LUIZIANNE-03.png" alt="Deputada Federal Luizianne" width={240} height={48} className="h-12 w-auto" />
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
+            <Image src="/LOGO-LUIZIANNE-03.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
           </div>
-          <p className="text-slate-400 text-sm mt-1">Plataforma da Equipe</p>
+          <p className="text-slate-500 text-xs mt-0.5">Senadora Luizianne Lins · Plataforma Interna</p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
+        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-6 sm:p-7">
           {/* Session not found — link opened in different browser/tab */}
           {noSession && (
             <div className="text-center">

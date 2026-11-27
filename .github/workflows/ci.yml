@@ -27,7 +27,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/luizianne
       REDIS_URL: redis://localhost:6379
-      ADMIN_TOKEN: ci-token
+      ADMIN_TOKEN: ci-admin-token-for-tests-1234567890
+      CRON_SECRET: ci-cron-secret-for-tests-1234567890
+      SUPABASE_JWT_SECRET: ci-jwt-secret-for-tests-1234567890
     steps:
       - uses: actions/checkout@v4
 
@@ -39,14 +41,24 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline
 
+      - name: Lint workspaces
+        run: npm run lint
+
+      - name: Typecheck API & Web
+        run: |
+          npx tsc --noEmit -p apps/api/tsconfig.json
+          npx tsc --noEmit -p apps/web/tsconfig.json
+
+      - name: Run DB migrations (apply + idempotency check)
+        run: |
+          npm run db:migrate --workspace=@luizianne/api
+          npm run db:migrate --workspace=@luizianne/api
+
       - name: Build API
         run: npm run build --workspace=@luizianne/api
 
       - name: Run API unit tests
-        run: npm run test --workspace=@luizianne/api -- --passWithNoTests
-
-      - name: Run DB migrations
-        run: npm run db:migrate --workspace=@luizianne/api
+        run: npm run test --workspace=@luizianne/api
 
       - name: Build Web
         run: npm run build --workspace=@luizianne/web
@@ -55,3 +67,13 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key-for-ci-build
           NEXT_PUBLIC_APP_URL: https://luizianne-leis.vercel.app
+
+      - name: Install Playwright Chromium & Run E2E Smoke Suite
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e --workspace=@luizianne/web
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key-for-ci-build
+          NEXT_PUBLIC_APP_URL: http://localhost:3000

@@ -60,31 +60,37 @@ export class EmendasOrcIngestion {
 
     for (const ano of years) {
       this.logger.log(`ingesting emendas ano=${ano}`);
+      const buffer: Parameters<EmendasOrcRepository['upsert']>[0][] = [];
       for await (const e of this.client.iterEmendasAno(ano)) {
-        try {
-          await this.repo.upsert({
-            ano: e.ano ?? ano,
-            codigo_emenda: e.codigoEmenda ?? null,
-            numero_emenda: e.localizador ?? null,
-            tipo_emenda: e.tipoEmenda ?? null,
-            funcao: e.codigoFuncao ?? null,
-            descricao_funcao: e.descricaoFuncao ?? null,
-            subfuncao: e.codigoSubfuncao ?? null,
-            descricao_subfuncao: e.descricaoSubfuncao ?? null,
-            descricao: e.descricao ?? null,
-            valor_dotacao: parseBrNumber(e.valorDotacaoAtualizada),
-            valor_empenhado: parseBrNumber(e.valorEmpenhado),
-            valor_liquidado: parseBrNumber(e.valorLiquidado),
-            valor_pago: parseBrNumber(e.valorPago),
-            orgao_orcamentario: e.nomeOrgaoSuperior ?? e.nomeOrgao ?? null,
-            municipio: e.nomeMunicipio ?? null,
-            uf: e.siglaUf ?? null,
-            payload: e,
-          });
-          upserted++;
-        } catch (err: any) {
-          this.logger.warn(`emenda upsert failed (${e.codigoEmenda}): ${err.message}`);
+        buffer.push({
+          ano: e.ano ?? ano,
+          codigo_emenda: e.codigoEmenda ?? null,
+          numero_emenda: e.localizador ?? null,
+          tipo_emenda: e.tipoEmenda ?? null,
+          funcao: e.codigoFuncao ?? null,
+          descricao_funcao: e.descricaoFuncao ?? null,
+          subfuncao: e.codigoSubfuncao ?? null,
+          descricao_subfuncao: e.descricaoSubfuncao ?? null,
+          descricao: e.descricao ?? null,
+          valor_dotacao: parseBrNumber(e.valorDotacaoAtualizada),
+          valor_empenhado: parseBrNumber(e.valorEmpenhado),
+          valor_liquidado: parseBrNumber(e.valorLiquidado),
+          valor_pago: parseBrNumber(e.valorPago),
+          orgao_orcamentario: e.nomeOrgaoSuperior ?? e.nomeOrgao ?? null,
+          municipio: e.nomeMunicipio ?? null,
+          uf: e.siglaUf ?? null,
+          payload: e,
+        });
+
+        if (buffer.length >= 100) {
+          const batch = buffer.splice(0, buffer.length);
+          const res = await this.repo.upsertBatch(batch);
+          upserted += res.upserted;
         }
+      }
+      if (buffer.length > 0) {
+        const res = await this.repo.upsertBatch(buffer);
+        upserted += res.upserted;
       }
     }
 

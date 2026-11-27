@@ -15,3 +15,5 @@ coverage/
 .vscode/
 tmp/
 scratch/
+playwright-report/
+test-results/

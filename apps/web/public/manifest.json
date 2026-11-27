@@ -1,11 +1,11 @@
 {
-  "name": "Luizianne Lins — Plataforma da Equipe",
-  "short_name": "Luizianne",
-  "description": "Gestão legislativa e acompanhamento parlamentar",
+  "name": "Senadora Luizianne Lins — Plataforma Interna",
+  "short_name": "Luizianne Lins",
+  "description": "Sistema interno do gabinete da Senadora Luizianne Lins",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "orientation": "portrait-primary",
   "icons": [
     {
