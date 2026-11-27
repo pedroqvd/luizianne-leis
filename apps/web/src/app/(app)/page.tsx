@@ -89,8 +89,8 @@ export default async function PainelPage() {
     votos_senado_2026_total: 0,
     prefeituras_aliadas: 171,
     instituicoes_parceiras: 20,
-    demandas_abertas: 552,
-    demandas_urgentes: 368,
+    demandas_abertas: 0,
+    demandas_urgentes: 0,
     emendas_pagas_historico: 0,
     camara_proposicoes_acervo: 844,
     presencas_registradas: 0,
@@ -176,7 +176,7 @@ export default async function PainelPage() {
             <div className="divide-y divide-slate-100 flex-1">
               {urgentDemands.length === 0 ? (
                 <p className="px-4 py-6 text-xs text-slate-400 text-center">
-                  Nenhuma demanda crítica pendente no momento.
+                  Nenhuma demanda cadastrada ainda. Registre em Demandas ou a partir de uma Presença.
                 </p>
               ) : (
                 urgentDemands.slice(0, 5).map((d: any) => (

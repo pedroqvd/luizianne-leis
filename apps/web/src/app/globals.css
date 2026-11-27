@@ -110,7 +110,8 @@
   }
 }
 .animate-fade-in-up {
-  animation: fadeInUp 0.18s ease-out both;
+  /* 'backwards' (não 'both'): evita manter transform residual, que quebraria modais position:fixed descendentes */
+  animation: fadeInUp 0.18s ease-out backwards;
 }
 
 @keyframes fadeIn {

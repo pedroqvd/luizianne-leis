@@ -128,7 +128,7 @@ export class GabineteService {
   }
 
   async painelOverview() {
-    return this.cache.wrap('v2:painel:overview', 60, async () => {
+    return this.cache.wrap('v2.1:painel:overview', 60, async () => {
       const [
         urgentDemands,
         bottleneckEmendas,
@@ -254,7 +254,7 @@ export class GabineteService {
   }
 
   async territorioOverview() {
-    return this.cache.wrap('v2:territorio:overview', 120, async () => {
+    return this.cache.wrap('v2.1:territorio:overview', 120, async () => {
       const [{ rows: municipalities }, { rows: institutions }] = await Promise.all([
         this.pool.query(`
           WITH inst_by_mun AS (
@@ -530,7 +530,7 @@ export class GabineteService {
       upserted += chunk.length;
     }
 
-    await this.cache.invalidate('v2:*');
+    await this.cache.invalidate('v2*');
 
     return {
       ok: true,
