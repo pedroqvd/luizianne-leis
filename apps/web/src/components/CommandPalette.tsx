@@ -12,6 +12,8 @@ import {
   ArrowRight,
   X,
   Loader2,
+  Clock,
+  CornerDownLeft,
 } from 'lucide-react';
 import { PRIMARY_TABS, SECONDARY_TABS, isTabAllowed } from '@/lib/navigation';
 import { clientApi } from '@/lib/client-api';
@@ -24,7 +26,39 @@ interface SearchItem {
   subtitle?: string;
   meta?: string;
   href: string;
-  icon: 'municipio' | 'stakeholder' | 'demanda' | 'emenda' | 'legislativo' | 'nav';
+  icon: 'municipio' | 'stakeholder' | 'demanda' | 'emenda' | 'legislativo' | 'nav' | 'recent';
+}
+
+type Filter = 'todos' | 'municipio' | 'stakeholder' | 'demanda' | 'emenda' | 'legislativo';
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'todos', label: 'Tudo' },
+  { key: 'municipio', label: 'Municípios' },
+  { key: 'stakeholder', label: 'Parceiros' },
+  { key: 'demanda', label: 'Demandas' },
+  { key: 'emenda', label: 'Emendas' },
+  { key: 'legislativo', label: 'Legislativo' },
+];
+
+const RECENTS_KEY = 'recent-searches';
+
+function normalize(v: string) {
+  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+/** Destaca o trecho digitado (ignorando acentos e maiúsculas). */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = normalize(query.trim());
+  if (q.length < 2) return <>{text}</>;
+  const idx = normalize(text).indexOf(q);
+  if (idx < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-brand-100 text-brand-800 rounded-sm px-0.5">{text.slice(idx, idx + q.length)}</mark>
+      {text.slice(idx + q.length)}
+    </>
+  );
 }
 
 interface GlobalSearchResponse {
@@ -47,6 +81,7 @@ const ICONS = {
   emenda: DollarSign,
   legislativo: Landmark,
   nav: ArrowRight,
+  recent: Clock,
 };
 
 export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
@@ -55,6 +90,8 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
   const [loading, setLoading] = useState(false);
   const [remoteItems, setRemoteItems] = useState<SearchItem[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
+  const [filter, setFilter] = useState<Filter>('todos');
+  const [recents, setRecents] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
@@ -107,6 +144,12 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
       setQuery('');
       setRemoteItems([]);
       setActiveIdx(0);
+      setFilter('todos');
+      try {
+        setRecents(JSON.parse(localStorage.getItem(RECENTS_KEY) ?? '[]').slice(0, 5));
+      } catch {
+        setRecents([]);
+      }
       setTimeout(() => inputRef.current?.focus(), 30);
     }
   }, [open]);
@@ -216,13 +259,37 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
   }, [query]);
 
   const combinedResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return navItems;
-    const filteredNav = navItems.filter((n) => n.title.toLowerCase().includes(q));
-    return [...remoteItems, ...filteredNav];
-  }, [query, remoteItems, navItems]);
+    const q = normalize(query.trim());
+    if (!q) {
+      const recentItems: SearchItem[] = recents.map((r) => ({
+        id: `recent-${r}`,
+        group: 'Buscas recentes',
+        title: r,
+        href: `#recent:${r}`,
+        icon: 'recent',
+      }));
+      return filter === 'todos' ? [...recentItems, ...navItems] : [];
+    }
+    const filteredNav = navItems.filter((n) => normalize(n.title).includes(q));
+    const all = [...remoteItems, ...(filter === 'todos' ? filteredNav : [])];
+    return filter === 'todos' ? all : all.filter((i) => i.icon === filter);
+  }, [query, remoteItems, navItems, recents, filter]);
 
   function selectResult(href: string) {
+    if (href.startsWith('#recent:')) {
+      setQuery(href.slice('#recent:'.length));
+      inputRef.current?.focus();
+      return;
+    }
+    const term = query.trim();
+    if (term.length >= 2) {
+      try {
+        const next = [term, ...recents.filter((r) => r !== term)].slice(0, 5);
+        localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+      } catch {
+        // sem armazenamento local: ignora
+      }
+    }
     setOpen(false);
     router.push(href);
   }
@@ -261,7 +328,7 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar Município, Prefeitura, Instituição, Prefeito, Demanda, Emenda ou Matéria…"
+            placeholder="Buscar…"
             className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 bg-transparent outline-none"
           />
           {loading && <Loader2 className="w-4 h-4 text-brand-600 animate-spin shrink-0" />}
@@ -274,10 +341,40 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
           </button>
         </div>
 
-        <div className="max-h-[62vh] overflow-y-auto py-1.5">
+        <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#E2E8F0] overflow-x-auto no-scrollbar">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => {
+                setFilter(f.key);
+                setActiveIdx(0);
+                inputRef.current?.focus();
+              }}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors ${
+                filter === f.key
+                  ? 'bg-brand-600 text-white border-brand-600'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="max-h-[56vh] overflow-y-auto py-1.5">
           {combinedResults.length === 0 ? (
             <div className="px-4 py-10 text-center text-sm text-slate-500">
-              Nenhum registro encontrado para <span className="font-medium text-slate-800">&ldquo;{query}&rdquo;</span>.
+              {query.trim().length < 2 ? (
+                'Digite ao menos 2 letras para buscar.'
+              ) : loading ? (
+                'Buscando…'
+              ) : (
+                <>
+                  Nada encontrado para <span className="font-medium text-slate-800">&ldquo;{query}&rdquo;</span>
+                  {filter !== 'todos' && ' neste filtro'}.
+                </>
+              )}
             </div>
           ) : (
             combinedResults.map((item, idx) => {
@@ -312,9 +409,13 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
                         <Icon className="w-3.5 h-3.5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
+                        <p className="text-sm font-medium text-slate-900 truncate">
+                          <Highlight text={item.title} query={query} />
+                        </p>
                         {item.subtitle && (
-                          <p className="text-xs text-slate-500 truncate">{item.subtitle}</p>
+                          <p className="text-xs text-slate-500 truncate">
+                            <Highlight text={item.subtitle} query={query} />
+                          </p>
                         )}
                       </div>
                     </div>
@@ -343,7 +444,10 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
             <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px]">Esc</kbd>{' '}
             fechar
           </span>
-          <span className="ml-auto text-slate-400">Busca Relacional Unificada v2</span>
+          <span className="ml-auto inline-flex items-center gap-1 text-slate-400">
+            <CornerDownLeft className="w-3 h-3" />
+            {combinedResults.length} {combinedResults.length === 1 ? 'resultado' : 'resultados'}
+          </span>
         </div>
       </div>
     </div>

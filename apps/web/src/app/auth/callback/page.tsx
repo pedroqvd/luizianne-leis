@@ -131,7 +131,7 @@ function CallbackHandler() {
         <div className="relative w-full max-w-sm animate-fade-in-up">
           <div className="text-center mb-6">
             <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
-              <Image src="/LOGO-LUIZIANNE-03.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
+              <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
             </div>
             <p className="text-slate-500 text-xs mt-0.5">Senadora Luizianne Lins · Plataforma Interna</p>
           </div>
@@ -158,7 +158,7 @@ function LoadingScreen() {
     <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
       <div className="relative w-full max-w-sm animate-fade-in-up text-center">
         <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-4">
-          <Image src="/LOGO-LUIZIANNE-03.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
+          <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
         </div>
         <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-7 flex flex-col items-center gap-2.5">
           <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />

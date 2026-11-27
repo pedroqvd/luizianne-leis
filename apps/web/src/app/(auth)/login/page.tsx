@@ -41,7 +41,7 @@ export default function LoginPage() {
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
             <Image
-              src="/LOGO-LUIZIANNE-03.png"
+              src="/logo-topbar.png"
               alt="Senadora Luizianne Lins"
               width={200}
               height={40}

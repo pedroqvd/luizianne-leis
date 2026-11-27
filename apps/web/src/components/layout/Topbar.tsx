@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Search, LogOut } from 'lucide-react';
 import { PRIMARY_TABS, SECONDARY_TABS, isTabAllowed } from '@/lib/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 
 interface TopbarProps {
   isAdmin: boolean;
@@ -51,7 +52,7 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
         {/* Linha principal da Topbar */}
-        <div className="flex h-14 items-center justify-between gap-3">
+        <div className="flex h-16 items-center justify-between gap-3">
           {/* Esquerda: Marca enxuta + Busca Global Instantânea (Ctrl+K) */}
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -60,36 +61,25 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
               className="flex items-center gap-2.5 group shrink-0"
             >
               <Image
-                src="/LOGO-LUIZIANNE-03.png"
+                src="/logo-topbar.png"
                 alt="Senadora Luizianne Lins"
-                width={116}
-                height={24}
-                className="h-6 w-auto object-contain"
+                width={804}
+                height={160}
+                className="h-9 sm:h-10 w-auto object-contain"
                 priority
               />
-              <div className="hidden sm:flex items-center gap-1.5 border-l border-slate-200 pl-2.5">
-                <span className="text-[13px] font-semibold tracking-tight text-slate-900">
-                  Senadora Luizianne Lins
-                </span>
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                  CE · REDE
-                </span>
-              </div>
             </Link>
 
             <button
               type="button"
               id="global-search-trigger"
               onClick={openGlobalSearch}
-              className="flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-lg bg-[#FAFAFA] hover:bg-slate-100/80 border border-[#E2E8F0] text-slate-500 hover:text-slate-800 text-xs transition-colors"
-              title="Busca Global Instantânea (Ctrl+K)"
+              className="flex items-center gap-2 shrink-0 h-9 px-3 sm:min-w-[170px] md:min-w-[210px] rounded-lg bg-[#FAFAFA] hover:bg-slate-100/80 border border-[#E2E8F0] text-slate-500 hover:text-slate-800 text-xs transition-colors"
+              title="Buscar (Ctrl+K)"
             >
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="hidden xl:inline text-slate-400">
-                Buscar município, prefeitura, demanda, emenda…
-              </span>
-              <span className="hidden md:inline xl:hidden text-slate-400">Buscar…</span>
-              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-500 bg-white border border-slate-200 rounded">
+              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">Buscar</span>
+              <kbd className="hidden md:inline-flex items-center whitespace-nowrap ml-3 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-500 bg-white border border-slate-200 rounded">
                 Ctrl K
               </kbd>
             </button>
@@ -107,7 +97,7 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
                   key={tab.slug}
                   href={tab.href}
                   id={`nav-tab-${tab.slug}`}
-                  className={`relative flex items-center h-14 px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                  className={`relative flex items-center h-16 px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                     active
                       ? 'text-slate-950 font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -160,6 +150,7 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
               )}
             </div>
 
+            <ThemeToggle />
             <button
               type="button"
               id="topbar-signout-btn"

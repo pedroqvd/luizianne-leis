@@ -142,3 +142,132 @@
     min-height: 40px;
   }
 }
+
+/* ── Modo escuro (alternado pelo botão ao lado de "Sair"; classe `dark` no <html>) ─────────
+   O app usa classes utilitárias claras; aqui elas são remapeadas para a paleta escura. */
+html.dark { color-scheme: dark; --bg-canvas:#0b111b; --bg-surface:#0f1623; --border-subtle:#222d3f; --text-primary:#f1f5f9; }
+html.dark, html.dark body { background-color:#0b111b; color:#f1f5f9; }
+html.dark ::-webkit-scrollbar-thumb { background:#2e3b52; }
+html.dark ::-webkit-scrollbar-thumb:hover { background:#3b4a63; }
+html.dark .bg-white { background-color:#0f1623 }
+html.dark .bg-\[\#FAFAFA\] { background-color:#0b111b }
+html.dark .bg-slate-50 { background-color:#111a28 }
+html.dark .bg-slate-100 { background-color:#1a2434 }
+html.dark .bg-slate-200 { background-color:#243044 }
+html.dark .bg-white\/95 { background-color:rgb(11 17 27 / .92) }
+html.dark .bg-white\/5 { background-color:rgb(255 255 255 / .05) }
+html.dark .bg-slate-50\/80 { background-color:rgb(17 26 40 / .8) }
+html.dark .bg-slate-100\/80 { background-color:rgb(26 36 52 / .8) }
+html.dark .bg-slate-100\/90 { background-color:rgb(26 36 52 / .9) }
+html.dark .bg-slate-200\/70 { background-color:rgb(36 48 68 / .7) }
+html.dark .hover\:bg-slate-50:hover { background-color:#162133 }
+html.dark .hover\:bg-slate-100:hover { background-color:#1f2b3d }
+html.dark .hover\:bg-slate-100\/80:hover { background-color:#1f2b3d }
+html.dark .hover\:bg-slate-800:hover { background-color:#cbd5e1 }
+html.dark .hover\:bg-slate-50\/80:hover { background-color:#162133 }
+html.dark .text-slate-950 { color:#f8fafc }
+html.dark .text-slate-900 { color:#f1f5f9 }
+html.dark .text-slate-800 { color:#e2e8f0 }
+html.dark .text-slate-700 { color:#cbd5e1 }
+html.dark .text-slate-600 { color:#a8b5c8 }
+html.dark .text-slate-500 { color:#8394ab }
+html.dark .text-slate-400 { color:#6b7b93 }
+html.dark .text-slate-300 { color:#4b5a70 }
+html.dark .hover\:text-slate-900:hover { color:#f8fafc }
+html.dark .hover\:text-slate-800:hover { color:#f1f5f9 }
+html.dark .hover\:text-slate-600:hover { color:#cbd5e1 }
+html.dark .placeholder\:text-slate-400::placeholder { color:#6b7b93 }
+html.dark .border-\[\#E2E8F0\] { border-color:#222d3f }
+html.dark .border-slate-100 { border-color:#1a2434 }
+html.dark .border-slate-200 { border-color:#222d3f }
+html.dark .border-slate-300 { border-color:#2e3b52 }
+html.dark .border-slate-200\/70 { border-color:#222d3f }
+html.dark .border-slate-200\/80 { border-color:#222d3f }
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color:#1a2434 }
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color:#222d3f }
+html.dark .bg-slate-200 { background-color:#243044 }
+html.dark .bg-red-50 { background-color:rgb(239 68 68 / .14) }
+html.dark .bg-red-100 { background-color:rgb(239 68 68 / .14) }
+html.dark .border-red-100 { border-color:rgb(239 68 68 / .3) }
+html.dark .border-red-200 { border-color:rgb(239 68 68 / .3) }
+html.dark .border-red-300 { border-color:rgb(239 68 68 / .3) }
+html.dark .text-red-600 { color:#fca5a5 }
+html.dark .text-red-700 { color:#fca5a5 }
+html.dark .text-red-800 { color:#fca5a5 }
+html.dark .text-red-900 { color:#fca5a5 }
+html.dark .bg-emerald-50 { background-color:rgb(16 185 129 / .14) }
+html.dark .bg-emerald-100 { background-color:rgb(16 185 129 / .14) }
+html.dark .border-emerald-100 { border-color:rgb(16 185 129 / .3) }
+html.dark .border-emerald-200 { border-color:rgb(16 185 129 / .3) }
+html.dark .border-emerald-300 { border-color:rgb(16 185 129 / .3) }
+html.dark .text-emerald-600 { color:#6ee7b7 }
+html.dark .text-emerald-700 { color:#6ee7b7 }
+html.dark .text-emerald-800 { color:#6ee7b7 }
+html.dark .text-emerald-900 { color:#6ee7b7 }
+html.dark .bg-green-50 { background-color:rgb(34 197 94 / .14) }
+html.dark .bg-green-100 { background-color:rgb(34 197 94 / .14) }
+html.dark .border-green-100 { border-color:rgb(34 197 94 / .3) }
+html.dark .border-green-200 { border-color:rgb(34 197 94 / .3) }
+html.dark .border-green-300 { border-color:rgb(34 197 94 / .3) }
+html.dark .text-green-600 { color:#86efac }
+html.dark .text-green-700 { color:#86efac }
+html.dark .text-green-800 { color:#86efac }
+html.dark .text-green-900 { color:#86efac }
+html.dark .bg-amber-50 { background-color:rgb(245 158 11 / .14) }
+html.dark .bg-amber-100 { background-color:rgb(245 158 11 / .14) }
+html.dark .border-amber-100 { border-color:rgb(245 158 11 / .3) }
+html.dark .border-amber-200 { border-color:rgb(245 158 11 / .3) }
+html.dark .border-amber-300 { border-color:rgb(245 158 11 / .3) }
+html.dark .text-amber-600 { color:#fcd34d }
+html.dark .text-amber-700 { color:#fcd34d }
+html.dark .text-amber-800 { color:#fcd34d }
+html.dark .text-amber-900 { color:#fcd34d }
+html.dark .bg-blue-50 { background-color:rgb(59 130 246 / .14) }
+html.dark .bg-blue-100 { background-color:rgb(59 130 246 / .14) }
+html.dark .border-blue-100 { border-color:rgb(59 130 246 / .3) }
+html.dark .border-blue-200 { border-color:rgb(59 130 246 / .3) }
+html.dark .border-blue-300 { border-color:rgb(59 130 246 / .3) }
+html.dark .text-blue-600 { color:#93c5fd }
+html.dark .text-blue-700 { color:#93c5fd }
+html.dark .text-blue-800 { color:#93c5fd }
+html.dark .text-blue-900 { color:#93c5fd }
+html.dark .bg-purple-50 { background-color:rgb(168 85 247 / .14) }
+html.dark .bg-purple-100 { background-color:rgb(168 85 247 / .14) }
+html.dark .border-purple-100 { border-color:rgb(168 85 247 / .3) }
+html.dark .border-purple-200 { border-color:rgb(168 85 247 / .3) }
+html.dark .border-purple-300 { border-color:rgb(168 85 247 / .3) }
+html.dark .text-purple-600 { color:#d8b4fe }
+html.dark .text-purple-700 { color:#d8b4fe }
+html.dark .text-purple-800 { color:#d8b4fe }
+html.dark .text-purple-900 { color:#d8b4fe }
+html.dark .bg-indigo-50 { background-color:rgb(99 102 241 / .14) }
+html.dark .bg-indigo-100 { background-color:rgb(99 102 241 / .14) }
+html.dark .border-indigo-100 { border-color:rgb(99 102 241 / .3) }
+html.dark .border-indigo-200 { border-color:rgb(99 102 241 / .3) }
+html.dark .border-indigo-300 { border-color:rgb(99 102 241 / .3) }
+html.dark .text-indigo-600 { color:#a5b4fc }
+html.dark .text-indigo-700 { color:#a5b4fc }
+html.dark .text-indigo-800 { color:#a5b4fc }
+html.dark .text-indigo-900 { color:#a5b4fc }
+html.dark .bg-orange-50 { background-color:rgb(249 115 22 / .14) }
+html.dark .bg-orange-100 { background-color:rgb(249 115 22 / .14) }
+html.dark .border-orange-100 { border-color:rgb(249 115 22 / .3) }
+html.dark .border-orange-200 { border-color:rgb(249 115 22 / .3) }
+html.dark .border-orange-300 { border-color:rgb(249 115 22 / .3) }
+html.dark .text-orange-600 { color:#fdba74 }
+html.dark .text-orange-700 { color:#fdba74 }
+html.dark .text-orange-800 { color:#fdba74 }
+html.dark .text-orange-900 { color:#fdba74 }
+html.dark .bg-brand-50 { background-color:rgb(239 68 68 / .14) }
+html.dark .bg-brand-100 { background-color:rgb(239 68 68 / .2) }
+html.dark .text-brand-600 { color:#fca5a5 }
+html.dark .text-brand-700 { color:#fca5a5 }
+html.dark .text-brand-800 { color:#fca5a5 }
+html.dark .card-surface, html.dark .stat-card { background-color:#0f1623;border-color:#222d3f;box-shadow:none }
+html.dark .btn-secondary { background-color:#162133;color:#cbd5e1;border-color:#2e3b52 }
+html.dark .btn-secondary:hover { background-color:#1f2b3d;color:#f8fafc }
+html.dark .input { background-color:#0b111b;border-color:#2e3b52;color:#f1f5f9 }
+html.dark .table-dense thead th { background-color:#0b111b;border-color:#222d3f;color:#8394ab }
+html.dark .table-dense tbody td { border-color:#1a2434;color:#cbd5e1 }
+html.dark .table-dense tbody tr:hover { background-color:rgb(26 36 52 / .6) }
+html.dark kbd { background-color:#162133;border-color:#2e3b52;color:#a8b5c8 }

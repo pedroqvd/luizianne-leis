@@ -33,7 +33,7 @@ export interface TabDefinition {
  */
 export const PRIMARY_TABS: TabDefinition[] = [
   { slug: 'painel',      label: 'Painel',                     shortLabel: 'Painel',      href: '/',            group: 'primary' },
-  { slug: 'territorio',  label: 'Território & Instituições',  shortLabel: 'Território',  href: '/territorio',  group: 'primary' },
+  { slug: 'territorio',  label: 'Território',                shortLabel: 'Território',  href: '/territorio',  group: 'primary' },
   { slug: 'presenca',    label: 'Presença',                   shortLabel: 'Presença',    href: '/presenca',    group: 'primary' },
   { slug: 'demandas',    label: 'Demandas',                   shortLabel: 'Demandas',    href: '/demandas',    group: 'primary' },
   { slug: 'emendas',     label: 'Emendas',                    shortLabel: 'Emendas',     href: '/emendas',     group: 'primary' },
