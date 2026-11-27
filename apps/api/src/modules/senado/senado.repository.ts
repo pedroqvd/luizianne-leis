@@ -221,7 +221,7 @@ export class SenadoRepository {
           d.data_pronunciamento.slice(0, 10),
           d.tipo_uso_palavra ?? null,
           d.casa_sigla ?? 'SF',
-          d.partido_na_data ?? 'PT',
+          d.partido_na_data ?? 'REDE',
           d.uf_na_data ?? 'CE',
           d.resumo ?? null,
           d.indexacao ?? null,

@@ -130,7 +130,7 @@ export default async function PainelPage() {
           <div>
             <h1 className="page-title">Painel do Gabinete</h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Senadora Luizianne Lins (PT-CE) · Mandato Senado 2027–2035 &amp; Acervo 3 Mandatos Câmara (2015–2027)
+              Senadora Luizianne Lins (REDE-CE) · Mandato Senado 2027–2035 &amp; Acervo 3 Mandatos Câmara (2015–2027)
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-500 tabular">

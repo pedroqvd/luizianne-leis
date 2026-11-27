@@ -224,7 +224,7 @@ export class SenadoApiClient {
       return {
         codigoParlamentar: explicitCode,
         nome: targetName,
-        partido: 'PT',
+        partido: 'REDE',
         uf: 'CE',
         urlFoto: `https://www.senado.leg.br/senadores/img/fotos-oficiais/senador${explicitCode}.jpg`,
         status: 'active',
@@ -260,7 +260,7 @@ export class SenadoApiClient {
             const resolved: SenadoResolvedParlamentar = {
               codigoParlamentar: code,
               nome: id.NomeParlamentar ?? targetName,
-              partido: id.SiglaPartidoParlamentar ?? 'PT',
+              partido: id.SiglaPartidoParlamentar ?? 'REDE',
               uf: id.UfParlamentar ?? 'CE',
               urlFoto:
                 typeof id.UrlFotoParlamentar === 'string'
@@ -281,7 +281,7 @@ export class SenadoApiClient {
     const transition: SenadoResolvedParlamentar = {
       codigoParlamentar: null,
       nome: targetName,
-      partido: 'PT',
+      partido: 'REDE',
       uf: 'CE',
       status: 'awaiting_posse_2027',
       source: 'transition',

@@ -160,7 +160,7 @@ export class SenadoIngestion {
           data_pronunciamento: d.DataPronunciamento,
           tipo_uso_palavra: d.TipoUsoPalavra?.Descricao ?? d.TipoUsoPalavra?.Sigla ?? null,
           casa_sigla: d.SiglaCasaPronunciamento ?? 'SF',
-          partido_na_data: d.SiglaPartidoParlamentarNaData ?? 'PT',
+          partido_na_data: d.SiglaPartidoParlamentarNaData ?? 'REDE',
           uf_na_data: d.UfParlamentarNaData ?? 'CE',
           resumo: d.TextoResumo ?? null,
           indexacao: d.Indexacao ?? null,

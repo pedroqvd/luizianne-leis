@@ -17,7 +17,7 @@ export class DeputyService {
         deputy = await this.repo.upsert({
           external_id: externalId,
           name: process.env.TARGET_DEPUTY_NAME ?? 'Luizianne Lins',
-          party: 'PT',
+          party: 'REDE',
           state: process.env.TARGET_DEPUTY_UF ?? 'CE',
         });
       }

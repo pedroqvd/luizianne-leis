@@ -152,7 +152,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
             onClick={() => setImportOpen(true)}
             className="btn-secondary text-xs shrink-0"
           >
-            <Upload className="w-3.5 h-3.5" /> Importar Boletim TSE (CSV/JSON)
+            <Upload className="w-3.5 h-3.5" /> Reimportar TSE (CSV/JSON)
           </button>
         )}
       </div>
@@ -165,7 +165,10 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
             {data.totals.votes2026.toLocaleString('pt-BR')}
           </p>
           <p className="text-xs text-slate-500 mt-0.5 tabular">
-            Comparativo 2022: {data.totals.votes2022.toLocaleString('pt-BR')} votos
+            Eleita · 2ª mais votada do CE · 29,06% (TSE)
+          </p>
+          <p className="text-xs text-slate-400 tabular">
+            Dep. Federal 2022: {data.totals.votes2022.toLocaleString('pt-BR')} votos
           </p>
         </div>
         <div className="stat-card">

@@ -26,7 +26,7 @@ describe('SenadoApiClient & parseSenadoIdentificacao', () => {
     expect(res).toMatchObject({
       codigoParlamentar: 9913,
       nome: 'Luizianne Lins',
-      partido: 'PT',
+      partido: 'REDE',
       uf: 'CE',
       status: 'active',
       source: 'env',

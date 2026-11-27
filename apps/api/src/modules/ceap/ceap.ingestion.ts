@@ -48,7 +48,7 @@ export class CeapIngestion {
         deputy = await this.deputies.upsert({
           external_id: externalId,
           name: status?.nome ?? raw?.nomeCivil ?? 'Luizianne Lins',
-          party: status?.siglaPartido ?? 'PT',
+          party: status?.siglaPartido ?? 'REDE',
           state: status?.siglaUf ?? 'CE',
           photo_url: status?.urlFoto ?? undefined,
           payload: raw ?? null,

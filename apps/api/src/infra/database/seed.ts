@@ -6,7 +6,7 @@ async function main() {
 
   await pool.query(
     `INSERT INTO deputies (external_id, name, party, state)
-     VALUES ($1, 'Luizianne Lins', 'PT', 'CE')
+     VALUES ($1, 'Luizianne Lins', 'REDE', 'CE')
      ON CONFLICT (external_id) DO NOTHING`,
     [externalId],
   );

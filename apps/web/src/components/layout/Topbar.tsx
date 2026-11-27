@@ -72,7 +72,7 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
                   Senadora Luizianne Lins
                 </span>
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                  CE · PT
+                  CE · REDE
                 </span>
               </div>
             </Link>
