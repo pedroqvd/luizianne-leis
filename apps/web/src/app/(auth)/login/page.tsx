@@ -98,10 +98,7 @@ export default function LoginPage() {
             className="h-12 sm:h-14 w-auto object-contain mx-auto"
             priority
           />
-          <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-[#E2E8F0] shadow-card text-[11px] font-medium text-slate-600">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-600" />
-            Plataforma Interna do Gabinete · CE · REDE
-          </div>
+
         </div>
 
         {/* Cartão principal */}
@@ -115,9 +112,7 @@ export default function LoginPage() {
                   Acesso ao Gabinete
                   <span className="sr-only"> — Senadora Luizianne Lins</span>
                 </h1>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Entre com suas credenciais para acessar o painel, território, demandas e emendas.
-                </p>
+
               </div>
 
               <form onSubmit={handleSubmit} className="px-6 pb-6 pt-4 sm:px-7 sm:pb-7 space-y-4">
@@ -327,10 +322,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Rodapé inferior discreto */}
-      <p className="text-center text-[11px] text-slate-400">
-        Gabinete da Senadora Luizianne Lins · Uso exclusivo da equipe autorizada
-      </p>
+      <div />
     </div>
   );
 }

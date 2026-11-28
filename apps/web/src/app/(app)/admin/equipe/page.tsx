@@ -63,12 +63,7 @@ export default async function EquipePage() {
     <div className="space-y-8 animate-fade-in-up">
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="page-title">Gestão da Equipe</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Gerencie membros e controle quais notificações cada um recebe.
-          </p>
-        </div>
+        <h1 className="page-title">Equipe</h1>
         <span className="badge bg-brand-50 text-brand-700 border border-brand-100 text-xs px-3 py-1">
           <Shield className="w-3 h-3" /> Admin
         </span>

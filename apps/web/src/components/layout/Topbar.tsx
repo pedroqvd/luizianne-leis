@@ -74,14 +74,11 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
               type="button"
               id="global-search-trigger"
               onClick={openGlobalSearch}
-              className="flex items-center gap-2 shrink-0 h-9 px-3 sm:min-w-[170px] md:min-w-[210px] rounded-lg bg-[#FAFAFA] hover:bg-slate-100/80 border border-[#E2E8F0] text-slate-500 hover:text-slate-800 text-xs transition-colors"
-              title="Buscar (Ctrl+K)"
+              className="flex items-center gap-2 shrink-0 h-9 px-3 sm:w-36 rounded-lg bg-[#FAFAFA] hover:bg-slate-100/80 border border-[#E2E8F0] text-slate-500 hover:text-slate-800 text-xs transition-colors"
+              title="Buscar"
             >
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="hidden sm:inline text-slate-400 whitespace-nowrap">Buscar</span>
-              <kbd className="hidden md:inline-flex items-center whitespace-nowrap ml-3 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-500 bg-white border border-slate-200 rounded">
-                Ctrl K
-              </kbd>
             </button>
           </div>
 

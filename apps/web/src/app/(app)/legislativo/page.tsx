@@ -130,12 +130,7 @@ export default async function LegislativoUnifiedPage({
     <div className="space-y-5 animate-fade-in-up">
       {/* Topo com Seletor de Casa: Senado Federal (padrão) <-> Acervo Câmara */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Atuação Legislativa Unificada</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Matérias, Relatorias, Votações, Pronunciamentos, Comissões e demandas de apoio legislativo vinculadas
-          </p>
-        </div>
+        <h1 className="page-title">Legislativo</h1>
 
         <div
           id="house-selector"

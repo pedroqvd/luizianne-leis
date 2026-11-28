@@ -40,12 +40,7 @@ export default async function CotaPage({
   return (
     <div className="space-y-5 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Cota Parlamentar (CEAPS &amp; CEAP)</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Controle interno de despesas parlamentares — Senado Federal (CEAPS) e histórico Câmara dos Deputados (CEAP)
-          </p>
-        </div>
+        <h1 className="page-title">Cota</h1>
         <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-[#E2E8F0] self-start">
           {[
             { key: '', label: 'Consolidado' },

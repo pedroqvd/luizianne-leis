@@ -210,14 +210,7 @@ export function PresenceForm({ contacts, municipalities, onClose }: Props) {
       <div className="card-surface shadow-popover w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up">
         {/* Cabeçalho */}
         <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between bg-[#FAFAFA]">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Lançar Folha de Presença — Atendimento Presencial
-            </h2>
-            <p className="text-xs text-slate-500">
-              Cabeçalho da reunião + lista dos indivíduos presentes (autocompleta visitantes recorrentes)
-            </p>
-          </div>
+          <h2 className="text-base font-bold text-slate-900">Nova Presença</h2>
           <button
             type="button"
             onClick={() => onClose()}

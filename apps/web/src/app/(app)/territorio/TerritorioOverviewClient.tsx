@@ -138,12 +138,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
     <div className="space-y-5 animate-fade-in-up">
       {/* Cabeçalho + KPIs de Território & TSE 2026 */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Território &amp; Instituições</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            184 Municípios do Ceará · Separação Fiel Prefeitura (Bloco A) vs. Instituições &amp; Movimentos (Bloco B) · Votação TSE Senado 2026
-          </p>
-        </div>
+        <h1 className="page-title">Território</h1>
 
         {isAdmin && (
           <button

@@ -432,12 +432,7 @@ export function PresenceClient({
     <div className="space-y-5 animate-fade-in-up">
       {/* Cabeçalho */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="page-title">Livro de Presença & Recepção do Gabinete</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Fluxo contínuo da Folha de Presença física para o histórico de indivíduos, municípios e demandas reais.
-          </p>
-        </div>
+        <h1 className="page-title">Presença</h1>
 
         <div className="flex flex-wrap items-center gap-2">
           <button

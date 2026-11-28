@@ -206,12 +206,7 @@ export function DemandasClient({
     <div className="space-y-5 animate-fade-in-up">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="page-title">Planilha Executiva de Demandas</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pedidos reais originados nos atendimentos presenciais do gabinete — edite status e urgência direto na linha.
-          </p>
-        </div>
+        <h1 className="page-title">Demandas</h1>
         <button
           onClick={() => {
             setEditing(null);

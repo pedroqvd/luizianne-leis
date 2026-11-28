@@ -107,10 +107,6 @@ export function MinisteriosPanelClient({
             <h2 className="text-lg lg:text-xl font-bold text-slate-900 tracking-tight">
               Mapeamento Contínuo por Ministério & Autarquias
             </h2>
-            <p className="text-xs lg:text-sm text-slate-500 max-w-2xl leading-relaxed">
-              Todos os 30+ Ministérios do Governo Federal e mais de 60 Autarquias (FNDE, DNOCS, Fiocruz,
-              Embrapa, Ibama, Codevasf) mapeados com identificação instantânea de editais abertos hoje.
-            </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#FAFAFA] p-3 rounded-xl border border-[#E2E8F0]">

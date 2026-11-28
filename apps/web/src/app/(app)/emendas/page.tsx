@@ -94,12 +94,7 @@ export default async function EmendasPage({
     <div className="space-y-8 animate-fade-in-up">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="page-title">Emendas Orçamentárias</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Emendas parlamentares — execução, destinos e valores
-          </p>
-        </div>
+        <h1 className="page-title">Emendas</h1>
         {hasOrcData && (
           <span className="text-xs text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full font-medium self-start">
             {orcStats?.total} emendas totais

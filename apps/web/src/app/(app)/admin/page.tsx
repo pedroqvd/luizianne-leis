@@ -69,12 +69,7 @@ export default async function AdminPage() {
   return (
     <div className="space-y-6 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Administração &amp; Saúde das Integrações</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Gestão de assessores, permissões por aba e monitoramento dos conectores oficiais
-          </p>
-        </div>
+        <h1 className="page-title">Admin</h1>
         <Link href="/admin/equipe" className="btn-primary text-xs self-start">
           <Users className="w-3.5 h-3.5" /> Gerenciar Equipe &amp; Permissões{' '}
           <ArrowUpRight className="w-3.5 h-3.5" />

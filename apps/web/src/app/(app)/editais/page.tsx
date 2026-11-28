@@ -236,13 +236,7 @@ export default async function EditaisPage({
     <div className="space-y-6 animate-fade-in-up">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="page-title">Radar de Editais & Captação Federal</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Mapeamento contínuo dos 30+ Ministérios e Autarquias Federais com cruzamento estratégico
-            para municípios do Ceará.
-          </p>
-        </div>
+        <h1 className="page-title">Editais</h1>
 
         <EditaisToolbarClient />
       </div>
