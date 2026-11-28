@@ -132,19 +132,17 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
                   </Link>
                 );
               })}
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  id="nav-sec-admin"
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    checkActive('/admin')
-                      ? 'bg-slate-100 text-slate-950 font-semibold'
-                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  Admin
-                </Link>
-              )}
+              <Link
+                href="/configuracoes"
+                id="nav-sec-configuracoes"
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  checkActive('/configuracoes') || checkActive('/admin')
+                    ? 'bg-slate-100 text-slate-950 font-semibold'
+                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                Configurações
+              </Link>
             </div>
 
             <ThemeToggle />
@@ -199,18 +197,16 @@ export function Topbar({ isAdmin, allowedTabs, userEmail }: TopbarProps) {
               </Link>
             );
           })}
-          {isAdmin && (
-            <Link
-              href="/admin"
-              className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                checkActive('/admin')
-                  ? 'bg-slate-200/70 text-slate-900 font-semibold'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              Admin
-            </Link>
-          )}
+          <Link
+            href="/configuracoes"
+            className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+              checkActive('/configuracoes') || checkActive('/admin')
+                ? 'bg-slate-200/70 text-slate-900 font-semibold'
+                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Configurações
+          </Link>
         </nav>
       </div>
     </header>

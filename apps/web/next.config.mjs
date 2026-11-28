@@ -40,7 +40,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/(|territorio|presenca|demandas|emendas|legislativo|editais|cota|admin|articulacao|despesas|votes|comissoes|discursos|frentes|atividade|analytics)(.*)',
+        source: '/(|territorio|presenca|demandas|emendas|legislativo|editais|cota|configuracoes|admin|articulacao|despesas|votes|comissoes|discursos|frentes|atividade|analytics)(.*)',
         headers: [
           { key: 'Cache-Control', value: 'private, no-cache, no-store, must-revalidate' },
         ],

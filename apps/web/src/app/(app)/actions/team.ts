@@ -3,7 +3,17 @@
 import { requireAdminAccess, logSecurityAudit } from '@/lib/auth-guard';
 import { revalidatePath } from 'next/cache';
 
-export async function inviteTeamMember(email: string, name: string) {
+function revalidateSettings() {
+  revalidatePath('/configuracoes');
+  revalidatePath('/admin/equipe');
+  revalidatePath('/admin');
+}
+
+export async function inviteTeamMember(
+  email: string,
+  name: string,
+  role: 'member' | 'admin' = 'member',
+) {
   const { userId: actorId, email: actorEmail, admin } = await requireAdminAccess({ isAction: true });
 
   const cleanEmail = String(email ?? '').trim().toLowerCase();
@@ -11,6 +21,7 @@ export async function inviteTeamMember(email: string, name: string) {
     return { error: 'Informe um endereço de e-mail válido.' };
   }
   const cleanName = String(name ?? '').trim().slice(0, 120) || cleanEmail.split('@')[0];
+  const safeRole = role === 'admin' ? 'admin' : 'member';
 
   const appOrigin =
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -29,9 +40,9 @@ export async function inviteTeamMember(email: string, name: string) {
       id: data.user.id,
       email: cleanEmail,
       name: cleanName,
-      role: 'member',
+      role: safeRole,
     },
-    { onConflict: 'id', ignoreDuplicates: true },
+    { onConflict: 'id' },
   );
 
   const { data: areas } = await admin.from('notification_areas').select('id');
@@ -48,11 +59,30 @@ export async function inviteTeamMember(email: string, name: string) {
     action: 'TEAM_INVITE_MEMBER',
     resourceType: 'app_users',
     resourceId: data.user.id,
-    metadata: { invitedEmail: cleanEmail },
+    metadata: { invitedEmail: cleanEmail, role: safeRole },
   });
 
-  revalidatePath('/admin/equipe');
+  revalidateSettings();
   return { success: true };
+}
+
+export async function updateMemberName(userId: string, name: string) {
+  const { userId: actorId, email: actorEmail, admin } = await requireAdminAccess({ isAction: true });
+  const cleanName = String(name ?? '').trim().slice(0, 120);
+  if (!cleanName) throw new Error('Informe um nome válido.');
+
+  await admin.from('app_users').update({ name: cleanName }).eq('id', userId);
+
+  await logSecurityAudit({
+    actorId,
+    actorEmail,
+    action: 'TEAM_UPDATE_NAME',
+    resourceType: 'app_users',
+    resourceId: userId,
+    metadata: { name: cleanName },
+  });
+
+  revalidateSettings();
 }
 
 export async function toggleSubscription(userId: string, areaId: number, enabled: boolean) {
@@ -71,7 +101,7 @@ export async function toggleSubscription(userId: string, areaId: number, enabled
     metadata: { enabled: Boolean(enabled) },
   });
 
-  revalidatePath('/admin/equipe');
+  revalidateSettings();
 }
 
 export async function removeTeamMember(userId: string) {
@@ -92,7 +122,7 @@ export async function removeTeamMember(userId: string) {
     resourceId: userId,
   });
 
-  revalidatePath('/admin/equipe');
+  revalidateSettings();
 }
 
 export async function updateUserRole(userId: string, role: 'admin' | 'member') {
@@ -116,5 +146,5 @@ export async function updateUserRole(userId: string, role: 'admin' | 'member') {
     metadata: { newRole: role },
   });
 
-  revalidatePath('/admin/equipe');
+  revalidateSettings();
 }

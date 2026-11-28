@@ -110,16 +110,14 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
         href: t.href,
         icon: 'nav' as const,
       }));
-    if (isAdmin) {
-      tabs.push({
-        id: 'nav-admin',
-        group: 'Navegação',
-        title: 'Admin · Equipe & Saúde das Integrações',
-        subtitle: '/admin',
-        href: '/admin',
-        icon: 'nav',
-      });
-    }
+    tabs.push({
+      id: 'nav-configuracoes',
+      group: 'Navegação',
+      title: 'Configurações',
+      subtitle: '/configuracoes',
+      href: '/configuracoes',
+      icon: 'nav',
+    });
     return tabs;
   }, [isAdmin, allowedTabs]);
 
