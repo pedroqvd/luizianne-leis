@@ -14,6 +14,7 @@ import {
   Loader2,
   Clock,
   CornerDownLeft,
+  UserCheck,
 } from 'lucide-react';
 import { PRIMARY_TABS, SECONDARY_TABS, isTabAllowed } from '@/lib/navigation';
 import { clientApi } from '@/lib/client-api';
@@ -26,15 +27,16 @@ interface SearchItem {
   subtitle?: string;
   meta?: string;
   href: string;
-  icon: 'municipio' | 'stakeholder' | 'demanda' | 'emenda' | 'legislativo' | 'nav' | 'recent';
+  icon: 'municipio' | 'stakeholder' | 'contact' | 'demanda' | 'emenda' | 'legislativo' | 'nav' | 'recent';
 }
 
-type Filter = 'todos' | 'municipio' | 'stakeholder' | 'demanda' | 'emenda' | 'legislativo';
+type Filter = 'todos' | 'municipio' | 'stakeholder' | 'contact' | 'demanda' | 'emenda' | 'legislativo';
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'todos', label: 'Tudo' },
   { key: 'municipio', label: 'Municípios' },
   { key: 'stakeholder', label: 'Parceiros' },
+  { key: 'contact', label: 'Presentes' },
   { key: 'demanda', label: 'Demandas' },
   { key: 'emenda', label: 'Emendas' },
   { key: 'legislativo', label: 'Legislativo' },
@@ -64,6 +66,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 interface GlobalSearchResponse {
   municipalities: any[];
   stakeholders: any[];
+  contacts?: any[];
   demands: any[];
   emendas: any[];
   legislativo: any[];
@@ -77,6 +80,7 @@ interface Props {
 const ICONS = {
   municipio: MapPin,
   stakeholder: Building2,
+  contact: UserCheck,
   demanda: ClipboardList,
   emenda: DollarSign,
   legislativo: Landmark,
@@ -201,6 +205,18 @@ export function CommandPalette({ isAdmin = false, allowedTabs = null }: Props) {
               ? `/territorio?municipio=${s.municipality_ibge}&stakeholder=${s.id}`
               : `/territorio?stakeholder=${s.id}`,
             icon: 'stakeholder',
+          });
+        }
+
+        for (const c of res.contacts ?? []) {
+          mapped.push({
+            id: `cont-${c.id}`,
+            group: 'Presentes no Gabinete (Indivíduos)',
+            title: c.full_name,
+            subtitle: [c.organization_name, c.role_title, c.municipality_name, c.phone].filter(Boolean).join(' · '),
+            meta: `${c.visits_count ?? 1}× no gabinete`,
+            href: `/presenca?tab=visitantes&q=${encodeURIComponent(c.full_name)}`,
+            icon: 'contact',
           });
         }
 

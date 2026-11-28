@@ -30,6 +30,7 @@ export class GabineteService {
         query: q,
         municipalities: [],
         stakeholders: [],
+        contacts: [],
         demands: [],
         emendas: [],
         legislativo: [],
@@ -39,7 +40,7 @@ export class GabineteService {
     const safeLimit = Math.min(Math.max(Number(limit) || 6, 1), 15);
     const ilike = `%${q}%`;
 
-    const [munRes, stkRes, demRes, emRes, senMatRes, camPropRes] = await Promise.all([
+    const [munRes, stkRes, contRes, demRes, emRes, senMatRes, camPropRes] = await Promise.all([
       this.pool.query(
         `SELECT cm.id, cm.ibge_code, cm.name, cm.macro_region, cm.population,
                 cm.votes_senado_2026, cm.pct_senado_2026, cm.rank_senado_2026,
@@ -62,6 +63,19 @@ export class GabineteService {
           ORDER BY
             CASE WHEN type = 'prefeitura' THEN 1 ELSE 0 END ASC,
             demands_count DESC
+          LIMIT $2`,
+        [ilike, safeLimit],
+      ),
+      this.pool.query(
+        `SELECT cc.id, cc.full_name, cc.organization_name, cc.role_title, cc.phone,
+                cc.visits_count, cc.last_visit_at, cm.name AS municipality_name
+           FROM cabinet_contacts cc
+           LEFT JOIN ceara_municipalities cm ON cm.id = cc.municipality_id
+          WHERE cc.full_name ILIKE $1
+             OR cc.organization_name ILIKE $1
+             OR cc.phone ILIKE $1
+             OR cc.social_handle ILIKE $1
+          ORDER BY cc.visits_count DESC, cc.last_visit_at DESC NULLS LAST
           LIMIT $2`,
         [ilike, safeLimit],
       ),
@@ -121,6 +135,7 @@ export class GabineteService {
       query: q,
       municipalities: munRes.rows,
       stakeholders: stkRes.rows,
+      contacts: contRes.rows,
       demands: demRes.rows,
       emendas: emRes.rows,
       legislativo: [...senMatRes.rows, ...camPropRes.rows],
@@ -128,7 +143,7 @@ export class GabineteService {
   }
 
   async painelOverview() {
-    return this.cache.wrap('v2.2:painel:overview', 60, async () => {
+    return this.cache.wrap('v2.3:painel:overview', 60, async () => {
       const [
         urgentDemands,
         bottleneckEmendas,
@@ -254,7 +269,7 @@ export class GabineteService {
   }
 
   async territorioOverview() {
-    return this.cache.wrap('v2.2:territorio:overview', 120, async () => {
+    return this.cache.wrap('v2.3:territorio:overview', 120, async () => {
       const [{ rows: municipalities }, { rows: institutions }] = await Promise.all([
         this.pool.query(`
           WITH inst_by_mun AS (
@@ -368,10 +383,24 @@ export class GabineteService {
         [municipality.id],
       ),
       this.pool.query(
-        `SELECT pr.*, s.name AS stakeholder_name, s.type AS stakeholder_type
+        `SELECT pr.*, s.name AS stakeholder_name, s.type AS stakeholder_type,
+                COALESCE(
+                  (SELECT json_agg(json_build_object(
+                     'name', pa.attendee_name,
+                     'org', pa.organization_name,
+                     'role', pa.role_title,
+                     'phone', pa.phone
+                   ) ORDER BY pa.position_order)
+                   FROM presence_attendees pa WHERE pa.presence_id = pr.id),
+                  '[]'::json
+                ) AS attendees
            FROM presence_records pr
            LEFT JOIN stakeholders s ON s.id = pr.stakeholder_id
           WHERE pr.municipality_id = $1
+             OR EXISTS (
+               SELECT 1 FROM presence_attendees pa
+                WHERE pa.presence_id = pr.id AND pa.municipality_id = $1
+             )
           ORDER BY pr.date DESC, pr.id DESC`,
         [municipality.id],
       ),
