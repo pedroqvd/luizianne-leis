@@ -81,7 +81,7 @@ export function DemandaModal({ onClose, members, initial }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col animate-fade-in-up">
+      <div className="card-surface shadow-popover w-full max-w-lg max-h-[90vh] flex flex-col animate-fade-in-up">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 flex-shrink-0">
           <h2 className="text-sm font-semibold text-slate-900">
             {initial ? 'Editar Demanda' : 'Nova Demanda'}

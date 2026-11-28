@@ -141,7 +141,7 @@ export function DemandasClient({ demands: initial, members }: Props) {
           const info = statusInfo(s);
           const n = demands.filter(d => d.status === s).length;
           return (
-            <div key={s} className="bg-white rounded-xl border border-slate-100 shadow-card p-4">
+            <div key={s} className="stat-card">
               <p className={`text-2xl font-bold ${info.color.split(' ').find(c => c.startsWith('text-'))}`}>{n}</p>
               <p className="text-xs text-slate-400 mt-0.5">{info.label}</p>
             </div>
@@ -174,7 +174,7 @@ export function DemandasClient({ demands: initial, members }: Props) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por título, solicitante, tema..."
-            className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm"
+            className="input text-xs pl-9 pr-8 py-2"
           />
           {search && (
             <button
@@ -190,7 +190,7 @@ export function DemandasClient({ demands: initial, members }: Props) {
 
       {/* List */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-100 shadow-card py-16 text-center text-slate-400 text-sm">
+        <div className="card-surface py-16 text-center text-slate-400 text-sm">
           <ClipboardList className="w-8 h-8 mx-auto mb-3 opacity-30" />
           {search ? `Nenhuma demanda encontrada para "${search}".` : 'Nenhuma demanda encontrada neste status.'}
         </div>
@@ -201,7 +201,7 @@ export function DemandasClient({ demands: initial, members }: Props) {
             const pi = PRIORITIES.find(p => p.value === d.priority);
             const overdue = isOverdue(d.due_date, d.status);
             return (
-              <div key={d.id} className="bg-white rounded-xl border border-slate-100 shadow-card p-4 hover:shadow-card-hover transition-shadow">
+              <div key={d.id} className="stat-card hover:shadow-card-hover transition-shadow">
                 <div className="flex items-start gap-3">
                   {/* Priority dot */}
                   <div className={`w-2.5 h-2.5 rounded-full mt-1.5 flex-shrink-0 ${PRIORITY_DOT[d.priority] ?? 'bg-slate-300'}`} title={pi?.label} />

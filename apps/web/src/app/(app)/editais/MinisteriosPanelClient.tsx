@@ -97,41 +97,41 @@ export function MinisteriosPanelClient({
 
   return (
     <div className="space-y-6">
-      {/* Overview Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 text-white rounded-2xl p-6 shadow-md border border-slate-800">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-semibold border border-brand-500/30">
-              <Sparkles className="w-3.5 h-3.5" /> Monitoramento Canônico Federal
+      {/* Overview Banner (v2 Minimalista) */}
+      <div className="card-surface p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold border border-brand-200">
+              <Sparkles className="w-3 h-3" /> Monitoramento Canônico Federal
             </div>
-            <h2 className="text-xl lg:text-2xl font-bold tracking-tight">
+            <h2 className="text-lg lg:text-xl font-bold text-slate-900 tracking-tight">
               Mapeamento Contínuo por Ministério & Autarquias
             </h2>
-            <p className="text-xs lg:text-sm text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-xs lg:text-sm text-slate-500 max-w-2xl leading-relaxed">
               Todos os 30+ Ministérios do Governo Federal e mais de 60 Autarquias (FNDE, DNOCS, Fiocruz,
               Embrapa, Ibama, Codevasf) mapeados com identificação instantânea de editais abertos hoje.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
-            <div className="px-3 py-1">
-              <span className="text-[11px] text-slate-400 block font-medium">Ministérios c/ Editais</span>
-              <span className="text-2xl font-black text-emerald-400">{totalMinAtivos}</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#FAFAFA] p-3 rounded-xl border border-[#E2E8F0]">
+            <div className="px-2.5 py-1">
+              <span className="text-[11px] text-slate-500 block font-medium">Ministérios c/ Editais</span>
+              <span className="text-xl font-bold font-display tabular text-emerald-600">{totalMinAtivos}</span>
               <span className="text-[10px] text-slate-400 block">de {ministries.length} órgãos</span>
             </div>
-            <div className="px-3 py-1">
-              <span className="text-[11px] text-slate-400 block font-medium">Editais Abertos Hoje</span>
-              <span className="text-2xl font-black text-white">{totalEditaisAbertos}</span>
+            <div className="px-2.5 py-1">
+              <span className="text-[11px] text-slate-500 block font-medium">Editais Abertos Hoje</span>
+              <span className="text-xl font-bold font-display tabular text-slate-900">{totalEditaisAbertos}</span>
               <span className="text-[10px] text-slate-400 block">oportunidades</span>
             </div>
-            <div className="px-3 py-1">
-              <span className="text-[11px] text-slate-400 block font-medium">Autarquias Ativas</span>
-              <span className="text-2xl font-black text-brand-300">{totalAutarquiasAtivas}</span>
+            <div className="px-2.5 py-1">
+              <span className="text-[11px] text-slate-500 block font-medium">Autarquias Ativas</span>
+              <span className="text-xl font-bold font-display tabular text-brand-600">{totalAutarquiasAtivas}</span>
               <span className="text-[10px] text-slate-400 block">em captação</span>
             </div>
-            <div className="px-3 py-1">
-              <span className="text-[11px] text-slate-400 block font-medium">Volume Estimado</span>
-              <span className="text-2xl font-black text-emerald-300">{fmtBRL(totalValorAberto) ?? '—'}</span>
+            <div className="px-2.5 py-1">
+              <span className="text-[11px] text-slate-500 block font-medium">Volume Estimado</span>
+              <span className="text-xl font-bold font-display tabular text-emerald-600">{fmtBRL(totalValorAberto) ?? '—'}</span>
               <span className="text-[10px] text-slate-400 block">em aberto</span>
             </div>
           </div>
@@ -147,7 +147,7 @@ export function MinisteriosPanelClient({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Filtrar ministério ou autarquia (ex: MEC, FNDE, DNOCS, Saúde, Cidades, Incra)..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
+            className="input text-xs pl-9 pr-7 py-2"
           />
           {searchTerm && (
             <button
@@ -206,7 +206,7 @@ export function MinisteriosPanelClient({
                 key={m.slug}
                 className={`stat-card flex flex-col justify-between transition-all hover:shadow-md ${
                   hasActive
-                    ? 'border-emerald-200 ring-1 ring-emerald-100 bg-gradient-to-b from-white to-emerald-50/20'
+                    ? 'border-emerald-200 bg-white'
                     : 'border-slate-200 bg-white opacity-85 hover:opacity-100'
                 }`}
               >

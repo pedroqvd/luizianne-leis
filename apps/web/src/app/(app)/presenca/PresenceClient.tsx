@@ -85,15 +85,15 @@ export function PresenceClient({ records: initial }: Props) {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-slate-100 shadow-card p-4 text-center">
+        <div className="stat-card text-center">
           <p className="text-2xl font-bold text-slate-900">{records.length}</p>
           <p className="text-xs text-slate-400 mt-1">Total de registros</p>
         </div>
-        <div className="bg-white rounded-xl border border-slate-100 shadow-card p-4 text-center">
+        <div className="stat-card text-center">
           <p className="text-2xl font-bold text-blue-700">{brasilia}</p>
           <p className="text-xs text-slate-400 mt-1">Brasília</p>
         </div>
-        <div className="bg-white rounded-xl border border-slate-100 shadow-card p-4 text-center">
+        <div className="stat-card text-center">
           <p className="text-2xl font-bold text-amber-700">{fortaleza}</p>
           <p className="text-xs text-slate-400 mt-1">Fortaleza</p>
         </div>
@@ -122,7 +122,7 @@ export function PresenceClient({ records: initial }: Props) {
 
       {/* Timeline */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-100 shadow-card py-16 text-center text-slate-400 text-sm">
+        <div className="card-surface py-16 text-center text-slate-400 text-sm">
           <Calendar className="w-8 h-8 mx-auto mb-3 opacity-30" />
           Nenhum registro encontrado.
         </div>
@@ -135,7 +135,7 @@ export function PresenceClient({ records: initial }: Props) {
               </h3>
               <div className="space-y-3">
                 {items.map((r) => (
-                  <div key={r.id} className="bg-white rounded-xl border border-slate-100 shadow-card overflow-hidden">
+                  <div key={r.id} className="card-surface overflow-hidden">
                     <div className="flex gap-4 p-4">
                       {r.photo_url && (
                         <Image src={r.photo_url} alt="" width={80} height={80} className="w-20 h-20 rounded-lg object-cover flex-shrink-0" />

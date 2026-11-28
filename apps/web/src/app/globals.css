@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -14,6 +14,8 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
   --accent-red: #dc2626;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -25,10 +27,22 @@
     min-height: 100%;
     background-color: #fafafa;
     color: #0f172a;
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  #app-topbar nav a,
+  .font-display,
+  .stat-card p.text-xl,
+  .stat-card p.text-2xl,
+  .stat-card p.text-3xl {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
   ::-webkit-scrollbar {
     width: 6px;
@@ -54,7 +68,8 @@
     @apply bg-white border border-[#E2E8F0] rounded-xl shadow-card p-4 sm:p-5 transition-colors duration-150;
   }
   .page-title {
-    @apply text-xl sm:text-2xl font-semibold text-slate-900 tracking-[-0.02em];
+    font-family: var(--font-display);
+    @apply text-xl sm:text-2xl font-bold text-slate-900 tracking-[-0.025em];
   }
   .section-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500;
@@ -66,15 +81,18 @@
     @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium border border-transparent;
   }
   .btn {
+    font-family: var(--font-display);
     @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
            transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-primary {
+    font-family: var(--font-display);
     @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-brand-600 text-white rounded-lg
            text-sm font-medium hover:bg-brand-700 active:bg-brand-800 shadow-sm
            transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-secondary {
+    font-family: var(--font-display);
     @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 rounded-lg
            text-sm font-medium border border-[#E2E8F0] hover:bg-slate-50 hover:text-slate-900
            transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
@@ -264,10 +282,14 @@ html.dark .text-brand-600 { color:#fca5a5 }
 html.dark .text-brand-700 { color:#fca5a5 }
 html.dark .text-brand-800 { color:#fca5a5 }
 html.dark .card-surface, html.dark .stat-card { background-color:#0f1623;border-color:#222d3f;box-shadow:none }
-html.dark .btn-secondary { background-color:#162133;color:#cbd5e1;border-color:#2e3b52 }
+html.dark .btn-secondary {
+    font-family: var(--font-display); background-color:#162133;color:#cbd5e1;border-color:#2e3b52 }
 html.dark .btn-secondary:hover { background-color:#1f2b3d;color:#f8fafc }
 html.dark .input { background-color:#0b111b;border-color:#2e3b52;color:#f1f5f9 }
 html.dark .table-dense thead th { background-color:#0b111b;border-color:#222d3f;color:#8394ab }
 html.dark .table-dense tbody td { border-color:#1a2434;color:#cbd5e1 }
 html.dark .table-dense tbody tr:hover { background-color:rgb(26 36 52 / .6) }
 html.dark kbd { background-color:#162133;border-color:#2e3b52;color:#a8b5c8 }
+html.dark .border-slate-50 { border-color:#1a2434 }
+html.dark .divide-slate-50 > :not([hidden]) ~ :not([hidden]) { border-color:#1a2434 }
+html.dark .bg-slate-900.text-white { background-color:#dc2626; color:#ffffff; border-color:#dc2626 }

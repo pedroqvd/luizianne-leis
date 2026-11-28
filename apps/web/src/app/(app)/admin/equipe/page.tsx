@@ -75,7 +75,7 @@ export default async function EquipePage() {
       </div>
 
       {/* Invite form */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-card p-6">
+      <div className="card-surface p-6">
         <h2 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
           <Mail className="w-4 h-4 text-slate-400" />
           Convidar novo membro
@@ -84,7 +84,7 @@ export default async function EquipePage() {
       </div>
 
       {/* Team table */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-card overflow-hidden">
+      <div className="card-surface overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-50 flex items-center gap-2">
           <Users className="w-4 h-4 text-slate-400" />
           <h2 className="text-sm font-semibold text-slate-900">
@@ -160,7 +160,7 @@ export default async function EquipePage() {
       </div>
 
       {/* Tab access control */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-card overflow-hidden">
+      <div className="card-surface overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-50 flex items-center gap-2">
           <LayoutGrid className="w-4 h-4 text-slate-400" />
           <h2 className="text-sm font-semibold text-slate-900">Controle de Abas</h2>
@@ -193,7 +193,7 @@ export default async function EquipePage() {
       {/* Areas legend */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {areasList.map((a) => (
-          <div key={a.id} className="bg-white rounded-xl border border-slate-100 shadow-card p-4">
+          <div key={a.id} className="stat-card">
             <p className="text-sm font-semibold text-slate-900">{a.label}</p>
             <p className="text-xs text-slate-400 mt-1">{a.description}</p>
           </div>
