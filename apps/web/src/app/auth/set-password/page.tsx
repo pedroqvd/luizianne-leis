@@ -66,13 +66,11 @@ export default function SetPasswordPage() {
     <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
       <div className="relative w-full max-w-sm animate-fade-in-up">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
-            <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
-          </div>
-          <p className="text-slate-500 text-xs mt-0.5">Senadora Luizianne Lins · Plataforma Interna</p>
+          <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={804} height={160} className="h-12 sm:h-14 w-auto object-contain mx-auto" />
+          <p className="text-slate-500 text-xs mt-2">Plataforma Interna do Gabinete · CE · REDE</p>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-6 sm:p-7">
+        <div className="card-surface overflow-hidden shadow-card-hover"><div className="h-1 w-full bg-brand-600" /><div className="p-6 sm:p-7">
           {/* Session not found — link opened in different browser/tab */}
           {noSession && (
             <div className="text-center">
@@ -172,9 +170,10 @@ export default function SetPasswordPage() {
               </form>
             </>
           )}
+          </div>
         </div>
 
-        <p className="text-center text-xs text-slate-600 mt-6">
+        <p className="text-center text-xs text-slate-500 mt-5">
           Acesso restrito à equipe autorizada.
         </p>
       </div>

@@ -71,7 +71,7 @@ function CallbackHandler() {
         userId    = data.user.id;
         userEmail = data.user.email ?? null;
         userMeta  = data.user.user_metadata ?? {};
-        isInvite  = hashType === 'invite';
+        isInvite  = hashType === 'invite' || hashType === 'recovery';
 
       } else if (code) {
         // PKCE flow
@@ -83,7 +83,7 @@ function CallbackHandler() {
         userId    = data.user.id;
         userEmail = data.user.email ?? null;
         userMeta  = data.user.user_metadata ?? {};
-        isInvite  = queryType === 'invite';
+        isInvite  = queryType === 'invite' || queryType === 'recovery';
 
       } else if (tokenHash && queryType) {
         // Email OTP / custom invite template with token_hash
@@ -98,7 +98,7 @@ function CallbackHandler() {
         userId    = data.user.id;
         userEmail = data.user.email ?? null;
         userMeta  = data.user.user_metadata ?? {};
-        isInvite  = queryType === 'invite';
+        isInvite  = queryType === 'invite' || queryType === 'recovery';
 
       } else {
         setErrorMsg('Link inválido. Verifique se você clicou no link correto do e-mail.');
@@ -130,10 +130,8 @@ function CallbackHandler() {
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
         <div className="relative w-full max-w-sm animate-fade-in-up">
           <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-3">
-              <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
-            </div>
-            <p className="text-slate-500 text-xs mt-0.5">Senadora Luizianne Lins · Plataforma Interna</p>
+            <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={804} height={160} className="h-12 w-auto object-contain mx-auto" />
+            <p className="text-slate-500 text-xs mt-2">Plataforma Interna do Gabinete · CE · REDE</p>
           </div>
           <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-6 sm:p-7 text-center">
             <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-200 flex items-center justify-center mx-auto mb-4">
@@ -157,8 +155,8 @@ function LoadingScreen() {
   return (
     <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
       <div className="relative w-full max-w-sm animate-fade-in-up text-center">
-        <div className="inline-flex items-center justify-center bg-white border border-[#E2E8F0] rounded-xl px-5 py-3 shadow-card mb-4">
-          <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={200} height={40} className="h-9 w-auto object-contain" />
+        <div className="mb-5">
+          <Image src="/logo-topbar.png" alt="Senadora Luizianne Lins" width={804} height={160} className="h-12 w-auto object-contain mx-auto" />
         </div>
         <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-7 flex flex-col items-center gap-2.5">
           <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
