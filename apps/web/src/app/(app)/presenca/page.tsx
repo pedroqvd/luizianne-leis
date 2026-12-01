@@ -8,14 +8,14 @@ import {
   type LinkedDemandStub,
   type PresenceRecordView,
 } from './PresenceClient';
-import type { DirectoryContact } from './PresenceForm';
+import type { DirectoryContact, StakeholderOpt } from './PresenceForm';
 
 export default async function PresencaPage({
   searchParams,
 }: {
-  searchParams?: { tab?: string; q?: string };
+  searchParams?: { tab?: string; q?: string; municipio?: string };
 }) {
-  await requireTabAccess('presenca');
+  const { isAdmin } = await requireTabAccess('presenca');
 
   const admin = createAdminClient();
 
@@ -26,6 +26,7 @@ export default async function PresencaPage({
     { data: rawDemands },
     { data: rawMuns },
     { data: rawStks },
+    { data: pinRow },
   ] = await Promise.all([
     admin
       .from('presence_records')
@@ -49,14 +50,24 @@ export default async function PresencaPage({
       .select('id, presence_id, title, status, demand_type, protocol_number')
       .not('presence_id', 'is', null)
       .limit(1000),
-    admin.from('ceara_municipalities').select('id, ibge_code, name').order('name'),
-    admin.from('stakeholders').select('id, name, short_name, type'),
+    admin
+      .from('ceara_municipalities')
+      .select('id, ibge_code, name, votes_senado_2026, rank_senado_2026')
+      .order('name'),
+    admin
+      .from('v_stakeholder_relationship_summary')
+      .select(
+        'id, name, short_name, type, municipality_ibge, meetings_count, demands_count, emendas_pago_total',
+      )
+      .eq('active', true)
+      .order('name'),
+    admin.from('cabinet_settings').select('value').eq('key', 'reception_pin').maybeSingle(),
   ]);
 
-  const munById = new Map<number, { id: number; ibge_code: string; name: string }>();
+  const munById = new Map<number, any>();
   for (const m of rawMuns ?? []) munById.set(m.id, m);
 
-  const stkById = new Map<number, { id: number; name: string; short_name: string | null; type: string }>();
+  const stkById = new Map<number, any>();
   for (const s of rawStks ?? []) stkById.set(s.id, s);
 
   const visitsByContactId = new Map<number, number>();
@@ -127,11 +138,15 @@ export default async function PresencaPage({
 
   return (
     <PresenceClient
+      isAdmin={isAdmin}
       records={records}
       contacts={contacts}
       municipalities={rawMuns ?? []}
+      stakeholders={(rawStks ?? []) as StakeholderOpt[]}
+      receptionPin={pinRow?.value ?? '1800'}
       initialTab={searchParams?.tab}
       initialQuery={searchParams?.q}
+      initialMunicipalityIbge={searchParams?.municipio}
     />
   );
 }

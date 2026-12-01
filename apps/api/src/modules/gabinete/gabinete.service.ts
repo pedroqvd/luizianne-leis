@@ -143,7 +143,7 @@ export class GabineteService {
   }
 
   async painelOverview() {
-    return this.cache.wrap('v2.3:painel:overview', 60, async () => {
+    return this.cache.wrap('v2.4:painel:overview', 60, async () => {
       const [
         urgentDemands,
         bottleneckEmendas,
@@ -162,7 +162,7 @@ export class GabineteService {
             LEFT JOIN stakeholders s ON s.id = d.stakeholder_id
             LEFT JOIN ceara_municipalities cm ON cm.id = d.municipality_id
            WHERE d.status NOT IN ('atendida', 'resolvido', 'arquivada', 'arquivado')
-             AND (d.urgency = 'urgente' OR d.importance = 'estrategica' OR (d.due_date IS NOT NULL AND d.due_date <= CURRENT_DATE + INTERVAL '14 days'))
+             AND (d.urgency IN ('urgente', 'alta') OR d.status = 'aguardando' OR d.notes ILIKE '%retorno%' OR (d.due_date IS NOT NULL AND d.due_date <= CURRENT_DATE + INTERVAL '14 days'))
            ORDER BY
              CASE WHEN d.due_date IS NOT NULL AND d.due_date <= CURRENT_DATE + INTERVAL '7 days' THEN 0 ELSE 1 END ASC,
              CASE d.urgency WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 ELSE 2 END ASC,
@@ -269,7 +269,7 @@ export class GabineteService {
   }
 
   async territorioOverview() {
-    return this.cache.wrap('v2.3:territorio:overview', 120, async () => {
+    return this.cache.wrap('v2.5:territorio:overview', 60, async () => {
       const [{ rows: municipalities }, { rows: institutions }] = await Promise.all([
         this.pool.query(`
           WITH inst_by_mun AS (
@@ -280,6 +280,29 @@ export class GabineteService {
               FROM v_stakeholder_relationship_summary
              WHERE type <> 'prefeitura' AND active = true AND municipality_id IS NOT NULL
              GROUP BY municipality_id
+          ),
+          pres_by_mun AS (
+            SELECT municipality_id,
+                   COUNT(DISTINCT presence_id)::int AS total_meetings_count,
+                   MAX(date)::text AS latest_city_presence_date
+              FROM (
+                SELECT id AS presence_id, municipality_id, date
+                  FROM presence_records
+                 WHERE municipality_id IS NOT NULL
+                UNION
+                SELECT pr.id AS presence_id, pa.municipality_id, pr.date
+                  FROM presence_attendees pa
+                  JOIN presence_records pr ON pr.id = pa.presence_id
+                 WHERE pa.municipality_id IS NOT NULL
+              ) pm
+             GROUP BY municipality_id
+          ),
+          dem_by_mun AS (
+            SELECT municipality_id,
+                   COUNT(*)::int AS total_demands_count
+              FROM demands
+             WHERE municipality_id IS NOT NULL
+             GROUP BY municipality_id
           )
           SELECT cm.id, cm.ibge_code, cm.name, cm.macro_region, cm.population,
                  cm.votes_senado_2026, cm.pct_senado_2026, cm.rank_senado_2026,
@@ -289,30 +312,38 @@ export class GabineteService {
                  pref.vice_leader_name           AS vice_mayor_name,
                  pref.party                      AS mayor_party,
                  pref.relationship_status        AS relationship_status,
-                 pref.last_meeting_at            AS last_meeting_at,
+                 COALESCE(pref.last_meeting_at::text, pbm.latest_city_presence_date) AS last_meeting_at,
                  COALESCE(pref.meetings_count, 0)          AS prefeitura_meetings_count,
                  COALESCE(pref.demands_count, 0)           AS prefeitura_demands_count,
                  COALESCE(pref.emendas_pago_total, 0)      AS prefeitura_emendas_pago,
                  COALESCE(pref.deliveries_completed_count, 0) AS prefeitura_deliveries,
                  COALESCE(inst.institutions_count, 0)      AS institutions_count,
                  COALESCE(inst.inst_demands_count, 0)      AS institutions_demands_count,
-                 COALESCE(inst.inst_emendas_pago_total, 0) AS institutions_emendas_pago
+                 COALESCE(inst.inst_emendas_pago_total, 0) AS institutions_emendas_pago,
+                 GREATEST(COALESCE(pbm.total_meetings_count, 0), COALESCE(pref.meetings_count, 0)) AS total_meetings_count,
+                 GREATEST(COALESCE(dbm.total_demands_count, 0), COALESCE(pref.demands_count, 0) + COALESCE(inst.inst_demands_count, 0)) AS total_demands_count
             FROM ceara_municipalities cm
             LEFT JOIN v_stakeholder_relationship_summary pref
               ON pref.municipality_id = cm.id AND pref.type = 'prefeitura'
             LEFT JOIN inst_by_mun inst
               ON inst.municipality_id = cm.id
+            LEFT JOIN pres_by_mun pbm
+              ON pbm.municipality_id = cm.id
+            LEFT JOIN dem_by_mun dbm
+              ON dbm.municipality_id = cm.id
            ORDER BY cm.votes_senado_2026 DESC NULLS LAST, cm.name ASC
         `),
         this.pool.query(`
-          SELECT id, stakeholder_slug, type, sub_type, name, short_name,
-                 leader_name, leader_role, party, relationship_status,
-                 municipality_id, municipality_ibge, municipality_name, macro_region,
-                 sectors, last_meeting_at, meetings_count, demands_count,
-                 demands_open_count, emendas_pago_total, deliveries_completed_count
-            FROM v_stakeholder_relationship_summary
-           WHERE type <> 'prefeitura' AND active = true
-           ORDER BY demands_count DESC, name ASC
+          SELECT v.id, v.stakeholder_slug, v.type, v.sub_type, v.name, v.short_name,
+                 v.leader_name, v.leader_role, v.party, v.relationship_status,
+                 v.municipality_id, v.municipality_ibge, v.municipality_name, v.macro_region,
+                 v.sectors, v.phone, v.email, v.last_meeting_at, v.meetings_count, v.demands_count,
+                 v.demands_open_count, v.emendas_pago_total, v.deliveries_completed_count,
+                 st.public_notes, st.confidential_notes
+            FROM v_stakeholder_relationship_summary v
+            JOIN stakeholders st ON st.id = v.id
+           WHERE v.type <> 'prefeitura' AND v.active = true
+           ORDER BY v.demands_count DESC, v.name ASC
         `),
       ]);
 
@@ -363,9 +394,11 @@ export class GabineteService {
       { rows: emendas },
     ] = await Promise.all([
       this.pool.query(
-        `SELECT * FROM v_stakeholder_relationship_summary
-          WHERE municipality_id = $1 AND active = true
-          ORDER BY CASE WHEN type = 'prefeitura' THEN 0 ELSE 1 END, name ASC`,
+        `SELECT v.*, st.public_notes, st.confidential_notes
+           FROM v_stakeholder_relationship_summary v
+           JOIN stakeholders st ON st.id = v.id
+          WHERE v.municipality_id = $1 AND v.active = true
+          ORDER BY CASE WHEN v.type = 'prefeitura' THEN 0 ELSE 1 END, v.name ASC`,
         [municipality.id],
       ),
       this.pool.query(

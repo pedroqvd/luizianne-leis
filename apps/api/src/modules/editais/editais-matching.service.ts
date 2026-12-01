@@ -111,21 +111,33 @@ export class EditaisMatchingService {
         editalParams,
       ),
       this.pool.query<AuthorityCandidate>(
-        `SELECT a.id, a.name, a.role,
+        `SELECT a.id::text AS id, a.name, a.role,
                 COALESCE(m.name, a.municipality_name) AS municipality_name,
                 COALESCE(m.macro_region, a.macro_region) AS macro_region,
                 a.allied_status, a.priority_areas
            FROM municipal_authorities a
            LEFT JOIN ceara_municipalities m ON (m.id = a.municipality_id OR m.ibge_code = a.municipality_ibge)
-           ${authWhere}`,
+           ${authWhere}
+         UNION ALL
+         SELECT ('stk-' || s.id)::text AS id, s.name, COALESCE(s.sub_type, s.type) AS role,
+                COALESCE(s.municipality_name, 'Fortaleza') AS municipality_name,
+                s.macro_region, s.relationship_status AS allied_status, s.sectors AS priority_areas
+           FROM stakeholders s
+          WHERE s.active = true AND s.type <> 'prefeitura' AND s.legacy_authority_id IS NULL
+            ${options?.authorityId ? 'AND 1=0' : ''}`,
         authParams,
       ),
       this.pool.query<DemandCandidate>(
-        `SELECT id, authority_id, title, description, category,
-                keywords, estimated_value, urgency, target_ministry
-           FROM authority_demands
-           WHERE status NOT IN ('atendida', 'arquivada')
-           ${options?.authorityId ? 'AND authority_id = $1' : ''}`,
+        `SELECT d.id::text AS id,
+                COALESCE(s.legacy_authority_id::text, CASE WHEN s.id IS NOT NULL THEN 'stk-' || s.id ELSE NULL END, pref.legacy_authority_id::text) AS authority_id,
+                d.title, d.description, COALESCE(d.sector, d.category) AS category,
+                d.keywords, d.estimated_value, d.urgency, d.target_ministry
+           FROM demands d
+           LEFT JOIN stakeholders s ON s.id = d.stakeholder_id
+           LEFT JOIN stakeholders pref ON (d.stakeholder_id IS NULL AND d.municipality_id IS NOT NULL AND pref.municipality_id = d.municipality_id AND pref.type = 'prefeitura')
+          WHERE d.status NOT IN ('atendida', 'resolvido', 'arquivada', 'arquivado')
+            AND COALESCE(s.legacy_authority_id::text, CASE WHEN s.id IS NOT NULL THEN 'stk-' || s.id ELSE NULL END, pref.legacy_authority_id::text) IS NOT NULL
+            ${options?.authorityId ? 'AND COALESCE(s.legacy_authority_id::text, pref.legacy_authority_id::text) = $1::text' : ''}`,
         authParams,
       ),
     ]);
@@ -304,30 +316,85 @@ export class EditaisMatchingService {
     }
 
     let matchesUpserted = 0;
+    const authRows = toUpsert.filter((r) => !String(r.authority_id).startsWith('stk-'));
+    const stkRows = toUpsert.filter((r) => String(r.authority_id).startsWith('stk-'));
+
     const chunkSize = 100;
-    for (let i = 0; i < toUpsert.length; i += chunkSize) {
-      const chunk = toUpsert.slice(i, i + chunkSize);
+    for (let i = 0; i < authRows.length; i += chunkSize) {
+      const chunk = authRows.slice(i, i + chunkSize);
       const values: any[] = [];
       const placeholders: string[] = [];
       let p = 1;
+      const allNumericDemands = chunk.every((r) => !r.demand_id || /^\d+$/.test(String(r.demand_id)));
 
+      if (allNumericDemands && chunk.some((r) => /^\d+$/.test(String(r.authority_id)))) {
+        for (const row of chunk) {
+          placeholders.push(`($${p++}, $${p++}::int, NULL, $${p++}::int, $${p++}, $${p++}::jsonb, 'sugerido', NOW())`);
+          values.push(
+            row.edital_id,
+            Number(row.authority_id),
+            row.demand_id ? Number(row.demand_id) : null,
+            row.match_score,
+            JSON.stringify(row.match_reasons ?? []),
+          );
+        }
+        await this.pool.query(
+          `DELETE FROM edital_authority_tracking
+            WHERE tracking_status = 'sugerido' AND authority_id IS NOT NULL
+              ${options?.editalId ? `AND edital_id = ${Number(options.editalId)}` : ''}`,
+        );
+        const { rowCount } = await this.pool.query(
+          `INSERT INTO edital_authority_tracking (
+             edital_id, authority_id, demand_id, real_demand_id, match_score, match_reasons, tracking_status, updated_at
+           ) VALUES ${placeholders.join(', ')}
+           ON CONFLICT DO NOTHING`,
+          values,
+        );
+        matchesUpserted += rowCount ?? chunk.length;
+      } else {
+        for (const row of chunk) {
+          placeholders.push(`($${p++}, $${p++}, $${p++}, $${p++}, $${p++}::jsonb, 'sugerido', NOW())`);
+          values.push(
+            row.edital_id,
+            row.authority_id,
+            row.demand_id,
+            row.match_score,
+            JSON.stringify(row.match_reasons ?? []),
+          );
+        }
+        const { rowCount } = await this.pool.query(
+          `INSERT INTO edital_authority_tracking (
+             edital_id, authority_id, demand_id, match_score, match_reasons, tracking_status, updated_at
+           ) VALUES ${placeholders.join(', ')}
+           ON CONFLICT DO NOTHING`,
+          values,
+        );
+        matchesUpserted += rowCount ?? chunk.length;
+      }
+    }
+
+    for (let i = 0; i < stkRows.length; i += chunkSize) {
+      const chunk = stkRows.slice(i, i + chunkSize);
+      const values: any[] = [];
+      const placeholders: string[] = [];
+      let p = 1;
       for (const row of chunk) {
+        const stkId = Number(String(row.authority_id).replace('stk-', ''));
         placeholders.push(`($${p++}, $${p++}, $${p++}, $${p++}, $${p++}::jsonb, 'sugerido', NOW())`);
         values.push(
           row.edital_id,
-          row.authority_id,
-          row.demand_id,
+          stkId,
+          row.demand_id && /^\d+$/.test(String(row.demand_id)) ? Number(row.demand_id) : null,
           row.match_score,
           JSON.stringify(row.match_reasons ?? []),
         );
       }
-
       const { rowCount } = await this.pool.query(
         `INSERT INTO edital_authority_tracking (
-           edital_id, authority_id, demand_id, match_score, match_reasons, tracking_status, updated_at
+           edital_id, stakeholder_id, real_demand_id, match_score, match_reasons, tracking_status, updated_at
          ) VALUES ${placeholders.join(', ')}
-         ON CONFLICT (edital_id, authority_id) DO UPDATE SET
-           demand_id     = COALESCE(edital_authority_tracking.demand_id, EXCLUDED.demand_id),
+         ON CONFLICT (edital_id, stakeholder_id, COALESCE(real_demand_id, 0)) WHERE stakeholder_id IS NOT NULL
+         DO UPDATE SET
            match_score   = GREATEST(edital_authority_tracking.match_score, EXCLUDED.match_score),
            match_reasons = EXCLUDED.match_reasons,
            updated_at    = NOW()`,
@@ -365,25 +432,27 @@ export class EditaisMatchingService {
          t.protocol_submitted,
          t.notes,
          t.updated_at,
-         a.name AS authority_name,
-         a.role AS authority_role,
-         a.party AS authority_party,
-         a.allied_status,
-         a.whatsapp AS authority_whatsapp,
-         a.phone AS authority_phone,
-         a.email AS authority_email,
-         COALESCE(m.name, a.municipality_name) AS municipality_name,
-         COALESCE(m.macro_region, a.macro_region) AS macro_region,
-         d.title AS demand_title,
-         d.category AS demand_category,
-         d.estimated_value AS demand_estimated_value,
-         d.urgency AS demand_urgency
+         COALESCE(a.name, s.name) AS authority_name,
+         COALESCE(a.role, s.sub_type, s.type) AS authority_role,
+         COALESCE(a.party, s.party) AS authority_party,
+         COALESCE(a.allied_status, s.relationship_status) AS allied_status,
+         COALESCE(a.whatsapp, s.whatsapp, rd.requester_contact) AS authority_whatsapp,
+         COALESCE(a.phone, s.phone, rd.requester_contact) AS authority_phone,
+         COALESCE(a.email, s.email) AS authority_email,
+         COALESCE(m.name, s.municipality_name, a.municipality_name) AS municipality_name,
+         COALESCE(m.macro_region, s.macro_region, a.macro_region) AS macro_region,
+         COALESCE(rd.title, d.title) AS demand_title,
+         COALESCE(rd.sector, d.category) AS demand_category,
+         COALESCE(rd.estimated_value, d.estimated_value) AS demand_estimated_value,
+         COALESCE(rd.urgency, d.priority) AS demand_urgency
        FROM edital_authority_tracking t
-       JOIN municipal_authorities a ON a.id = t.authority_id
-       LEFT JOIN ceara_municipalities m ON (m.id = a.municipality_id OR m.ibge_code = a.municipality_ibge)
+       LEFT JOIN municipal_authorities a ON a.id = t.authority_id
+       LEFT JOIN stakeholders s ON s.id = t.stakeholder_id
+       LEFT JOIN ceara_municipalities m ON (m.id = COALESCE(a.municipality_id, s.municipality_id) OR m.ibge_code = COALESCE(a.municipality_ibge, s.municipality_ibge))
+       LEFT JOIN demands rd ON rd.id = t.real_demand_id
        LEFT JOIN authority_demands d ON d.id = t.demand_id
        WHERE t.edital_id = $1
-       ORDER BY t.match_score DESC, COALESCE(m.name, a.municipality_name) ASC`,
+       ORDER BY t.match_score DESC, COALESCE(m.name, s.municipality_name, a.municipality_name) ASC`,
       [editalId],
     );
     return rows;

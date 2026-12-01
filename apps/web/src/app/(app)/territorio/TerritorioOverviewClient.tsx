@@ -1,19 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { clientApi } from '@/lib/client-api';
-import { formatCompactBRL, formatDateBR } from '@/lib/utils';
-import {
-  Search,
-  Upload,
-  Building2,
-  Landmark,
-  CheckCircle2,
-  X,
-  Loader2,
-  ArrowUpRight,
-} from 'lucide-react';
+import { formatCompactBRL } from '@/lib/utils';
+import { CearaGeoMap, computeAttention, type MapMode } from './CearaGeoMap';
+import { MunicipioDrawer } from './MunicipioDrawer';
+import { StakeholderModal } from './StakeholderModal';
+import { Search, Upload, CheckCircle2, X, Loader2, Plus, Map as MapIcon, Table2, AlertTriangle } from 'lucide-react';
 
 interface Props {
   data: {
@@ -48,6 +42,12 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
   const [regionFilter, setRegionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedMunIbge, setSelectedMunIbge] = useState<string | null>(initialMunicipioIbge ?? null);
+  const router = useRouter();
+  const [view, setView] = useState<'mapa' | 'tabela'>('mapa');
+  const [mapMode, setMapMode] = useState<MapMode>('votos');
+  const [onlyAttention, setOnlyAttention] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [stkModal, setStkModal] = useState<{ initial?: any; type?: string } | null>(null);
 
   // Importador CSV/JSON TSE 2026
   const [importOpen, setImportOpen] = useState(false);
@@ -64,9 +64,12 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
     return Array.from(set).sort();
   }, [data.municipalities]);
 
+  const attention = useMemo(() => computeAttention(data.municipalities), [data.municipalities]);
+
   const filteredMunicipalities = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.municipalities.filter((m) => {
+      if (onlyAttention && !attention.has(m.ibge_code)) return false;
       if (regionFilter && m.macro_region !== regionFilter) return false;
       if (statusFilter && m.relationship_status !== statusFilter) return false;
       if (q) {
@@ -75,7 +78,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
       }
       return true;
     });
-  }, [data.municipalities, search, regionFilter, statusFilter]);
+  }, [data.municipalities, search, regionFilter, statusFilter, onlyAttention, attention]);
 
   const filteredInstitutions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -140,6 +143,14 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="page-title">Território</h1>
 
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStkModal({})}
+          className="btn-primary text-xs shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" /> Instituição / Liderança
+        </button>
         {isAdmin && (
           <button
             type="button"
@@ -147,46 +158,41 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
             onClick={() => setImportOpen(true)}
             className="btn-secondary text-xs shrink-0"
           >
-            <Upload className="w-3.5 h-3.5" /> Reimportar TSE (CSV/JSON)
+            <Upload className="w-3.5 h-3.5" /> TSE
           </button>
         )}
+        </div>
       </div>
 
       {/* Faixa de indicadores enxutos */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="stat-card">
-          <p className="section-label">Votos Senado 2026 (CE)</p>
+          <p className="section-label">Votos Senado 2026</p>
           <p className="text-2xl font-semibold text-slate-900 tabular mt-1">
             {data.totals.votes2026.toLocaleString('pt-BR')}
           </p>
           <p className="text-xs text-slate-500 mt-0.5 tabular">
-            Eleita · 2ª mais votada do CE · 29,06% (TSE)
-          </p>
-          <p className="text-xs text-slate-400 tabular">
-            Dep. Federal 2022: {data.totals.votes2022.toLocaleString('pt-BR')} votos
+            29,06% · 2022: {data.totals.votes2022.toLocaleString('pt-BR')}
           </p>
         </div>
         <div className="stat-card">
-          <p className="section-label">1º Lugar na Cidade (2026)</p>
+          <p className="section-label">1º lugar</p>
           <p className="text-2xl font-semibold text-slate-900 tabular mt-1">
             {data.totals.firstPlaceCities}{' '}
             <span className="text-sm font-normal text-slate-400">/ {data.totals.municipalitiesCount}</span>
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Municípios liderados</p>
         </div>
         <div className="stat-card">
-          <p className="section-label">Prefeituras Aliadas (Bloco A)</p>
+          <p className="section-label">Prefeituras aliadas</p>
           <p className="text-2xl font-semibold text-slate-900 tabular mt-1">
             {data.totals.alliedMayors}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Gestões 2025–2028 na base</p>
         </div>
         <div className="stat-card">
-          <p className="section-label">Instituições &amp; OSCs (Bloco B)</p>
+          <p className="section-label">Instituições</p>
           <p className="text-2xl font-semibold text-slate-900 tabular mt-1">
             {data.totals.institutionsCount}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Universidades, Hospitais, IFCE &amp; Movimentos</p>
         </div>
       </div>
 
@@ -202,7 +208,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            184 Municípios &amp; Prefeituras ({filteredMunicipalities.length})
+            Municípios ({filteredMunicipalities.length})
           </button>
           <button
             type="button"
@@ -213,7 +219,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Instituições, Universidades &amp; Movimentos ({filteredInstitutions.length})
+            Instituições ({filteredInstitutions.length})
           </button>
         </div>
 
@@ -223,7 +229,7 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filtrar cidade, prefeito ou instituição…"
+              placeholder="Buscar…"
               className="input pl-8 py-1.5 text-xs"
             />
           </div>
@@ -255,8 +261,79 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
         </div>
       </div>
 
+      {tab === 'municipios' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#FAFAFA] border border-[#E2E8F0]">
+            {([
+              ['mapa', 'Mapa', MapIcon],
+              ['tabela', 'Tabela', Table2],
+            ] as const).map(([k, label, Icon]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setView(k)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
+                  view === k ? 'bg-white text-slate-950 shadow-sm font-semibold' : 'text-slate-600'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" /> {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyAttention((v) => !v);
+              if (view === 'mapa') setMapMode(onlyAttention ? 'votos' : 'radar');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
+              onlyAttention
+                ? 'bg-brand-600 text-white border-brand-600'
+                : 'bg-white text-brand-700 border-brand-200 hover:bg-brand-50'
+            }`}
+            title="Alta votação sem presença ou sem pedidos/emendas"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" /> Atenção territorial ({attention.size})
+          </button>
+        </div>
+      )}
+
+      {tab === 'municipios' && view === 'mapa' && (
+        <div className="card-surface p-3 sm:p-4 space-y-3">
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {([
+              ['votos', 'Votação 2026'],
+              ['alinhamento', 'Alinhamento'],
+              ['emendas', 'Emendas pagas'],
+              ['presencas', 'Presenças'],
+              ['radar', 'Radar'],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setMapMode(k)}
+                className={`px-2.5 py-1 rounded-full border font-medium transition-colors ${
+                  mapMode === k
+                    ? 'bg-brand-600 text-white border-brand-600'
+                    : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-slate-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <CearaGeoMap
+            municipalities={filteredMunicipalities}
+            mode={mapMode}
+            selectedIbge={selectedMunIbge}
+            onSelect={setSelectedMunIbge}
+            attention={attention}
+          />
+        </div>
+      )}
+
       {/* Tabela Executiva Densa */}
-      {tab === 'municipios' ? (
+      {tab === 'municipios' && view === 'mapa' ? null : tab === 'municipios' ? (
         <div className="card-surface overflow-hidden">
           <div className="overflow-x-auto">
             <table className="table-dense">
@@ -365,148 +442,30 @@ export function TerritorioOverviewClient({ data, isAdmin, initialMunicipioIbge }
         </div>
       )}
 
-      {/* Slide-over Ficha do Município (Separação Obrigatória Bloco A Prefeitura vs Bloco B Instituições) */}
       {selectedMun && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/20 backdrop-blur-[1px]"
-          onClick={() => setSelectedMunIbge(null)}
-        >
-          <div
-            className="w-full max-w-xl bg-white h-full border-l border-[#E2E8F0] shadow-popover overflow-y-auto p-6 space-y-6 animate-fade-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  {selectedMun.macro_region} · IBGE {selectedMun.ibge_code}
-                </span>
-                <h2 className="text-xl font-semibold text-slate-900 mt-0.5">{selectedMun.name}</h2>
-                <p className="text-xs text-slate-500 mt-0.5 tabular">
-                  População: {Number(selectedMun.population ?? 0).toLocaleString('pt-BR')} hab. · Senado 2026:{' '}
-                  <strong className="text-slate-900">
-                    {Number(selectedMun.votes_senado_2026 ?? 0).toLocaleString('pt-BR')} votos
-                  </strong>{' '}
-                  ({selectedMun.pct_senado_2026}% · {selectedMun.rank_senado_2026}º lugar)
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedMunIbge(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <MunicipioDrawer
+          key={selectedMun.ibge_code}
+          mun={selectedMun}
+          refreshKey={refreshKey}
+          onClose={() => setSelectedMunIbge(null)}
+          onEdit={(s) => setStkModal({ initial: s })}
+          onNew={(type) => setStkModal({ type })}
+        />
+      )}
 
-            {/* Bloco A — Via Prefeitura / Gestão Municipal */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFAFA] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Landmark className="w-4 h-4 text-brand-600" />
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
-                    Bloco A — Via Prefeitura / Gestão Municipal
-                  </h3>
-                </div>
-                <span className="text-[11px] font-medium text-slate-500">
-                  Último encontro: {formatDateBR(selectedMun.last_meeting_at)}
-                </span>
-              </div>
-
-              <div className="bg-white rounded-lg border border-slate-200/80 p-3.5">
-                <p className="text-sm font-semibold text-slate-900">
-                  Prefeito(a): {selectedMun.mayor_name ?? '—'}{' '}
-                  {selectedMun.mayor_party ? `(${selectedMun.mayor_party})` : ''}
-                </p>
-                {selectedMun.vice_mayor_name && (
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Vice-Prefeito(a): {selectedMun.vice_mayor_name}
-                  </p>
-                )}
-
-                <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-center">
-                  <div>
-                    <p className="text-[11px] text-slate-400">Encontros</p>
-                    <p className="text-sm font-semibold text-slate-900 tabular">
-                      {selectedMun.prefeitura_meetings_count}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-400">Pedidos da Prefeitura</p>
-                    <p className="text-sm font-semibold text-slate-900 tabular">
-                      {selectedMun.prefeitura_demands_count}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-400">Pago à Prefeitura</p>
-                    <p className="text-sm font-semibold text-emerald-700 tabular">
-                      {formatCompactBRL(selectedMun.prefeitura_emendas_pago)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bloco B — Via Instituições, Universidades, Hospitais & Movimentos */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-slate-700" />
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
-                    Bloco B — Via Instituições, Universidades, Hospitais &amp; Movimentos
-                  </h3>
-                </div>
-                <span className="text-[11px] font-semibold tabular px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                  {selectedCityInstitutions.length}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Recursos e apoios destinados diretamente a universidades, campi IFCE, hospitais e movimentos sociais, contabilizados separadamente da gestão municipal.
-              </p>
-
-              {selectedCityInstitutions.length === 0 ? (
-                <p className="text-xs text-slate-400 py-3 text-center border border-dashed border-slate-200 rounded-lg">
-                  Nenhuma instituição/OSC cadastrada separadamente neste município ainda.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-lg">
-                  {selectedCityInstitutions.map((inst) => (
-                    <div key={inst.id} className="p-3 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-slate-900 truncate">{inst.name}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {inst.leader_name ?? inst.sub_type}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0 text-[11px] tabular">
-                        <span className="text-slate-700 font-medium">
-                          Pediu {inst.demands_count}×
-                        </span>
-                        <span className="block text-emerald-700 font-medium">
-                          {formatCompactBRL(inst.emendas_pago_total)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <Link
-                href={`/demandas?municipio=${selectedMun.ibge_code}`}
-                className="btn-secondary text-xs"
-              >
-                Ver Demandas de {selectedMun.name} <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-              <Link
-                href={`/presenca?municipio=${selectedMun.ibge_code}`}
-                className="btn-primary text-xs"
-              >
-                Registrar Presença
-              </Link>
-            </div>
-          </div>
-        </div>
+      {stkModal && (
+        <StakeholderModal
+          initial={stkModal.initial}
+          defaultType={stkModal.type}
+          defaultIbge={selectedMun?.ibge_code}
+          municipalities={data.municipalities}
+          onClose={() => setStkModal(null)}
+          onSaved={() => {
+            setStkModal(null);
+            setRefreshKey((k) => k + 1);
+            router.refresh();
+          }}
+        />
       )}
 
       {/* Modal de Importação Oficial TSE 2026 / 2022 */}

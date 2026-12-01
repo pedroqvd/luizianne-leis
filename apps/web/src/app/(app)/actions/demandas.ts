@@ -34,6 +34,14 @@ const ALLOWED_SECTORS = new Set([
   'infraestrutura',
 ]);
 
+const ALLOWED_MIMES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+};
+const MAX_BYTES = 10 * 1024 * 1024;
+
 export interface DemandaInput {
   title: string;
   requester_name?: string;
@@ -46,10 +54,40 @@ export interface DemandaInput {
   priority: string;
   urgency?: string;
   importance?: string;
+  estimated_value?: number | null;
+  target_ministry?: string | null;
   protocol_number?: string | null;
+  assignee_label?: string | null;
   assigned_to?: string | null;
   due_date?: string | null;
+  stakeholder_id?: number | null;
+  municipality_ibge?: string | null;
+  emenda_id?: number | null;
+  proposition_id?: number | null;
+  senado_materia_id?: number | null;
   notes?: string;
+  confidential_notes?: string | null;
+  attachment_urls?: string[];
+}
+
+function revalidateDemandsAll() {
+  revalidatePath('/demandas');
+  revalidatePath('/presenca');
+  revalidatePath('/territorio');
+  revalidatePath('/');
+}
+
+async function resolveMunIdByIbge(
+  admin: ReturnType<typeof createAdminClient>,
+  ibge?: string | null,
+): Promise<{ id: number; ibge_code: string } | null> {
+  if (!ibge) return null;
+  const { data } = await admin
+    .from('ceara_municipalities')
+    .select('id, ibge_code')
+    .eq('ibge_code', ibge)
+    .maybeSingle();
+  return data ?? null;
 }
 
 function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
@@ -64,7 +102,9 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
   }
 
   if (data.requester_name !== undefined) {
-    out.requester_name = data.requester_name ? String(data.requester_name).trim().slice(0, 200) : null;
+    out.requester_name = data.requester_name
+      ? String(data.requester_name).trim().slice(0, 200)
+      : null;
   }
   if (data.requester_contact !== undefined) {
     out.requester_contact = data.requester_contact
@@ -77,10 +117,11 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
   if (data.category !== undefined) {
     out.category = String(data.category).trim().slice(0, 60) || 'geral';
   } else if (isCreate) {
-    out.category = 'geral';
+    out.category = 'infraestrutura';
   }
   if (data.sector !== undefined) {
     out.sector = ALLOWED_SECTORS.has(data.sector) ? data.sector : 'infraestrutura';
+    out.category = out.sector;
   }
   if (data.demand_type !== undefined) {
     out.demand_type = ALLOWED_DEMAND_TYPES.has(data.demand_type)
@@ -94,7 +135,7 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
     out.status = 'novo';
   }
   if (data.priority !== undefined) {
-    if (!ALLOWED_PRIORITIES.has(data.priority)) throw new Error('Prioridade de demanda inválida');
+    if (!ALLOWED_PRIORITIES.has(data.priority)) throw new Error('Prioridade inválida');
     out.priority = data.priority;
     out.urgency = data.priority;
   } else if (isCreate) {
@@ -108,9 +149,26 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
   if (data.importance !== undefined && ALLOWED_IMPORTANCE.has(data.importance)) {
     out.importance = data.importance;
   }
+  if (data.estimated_value !== undefined) {
+    const n = Number(data.estimated_value);
+    out.estimated_value =
+      data.estimated_value !== null && data.estimated_value !== ('' as any) && Number.isFinite(n) && n >= 0
+        ? n
+        : null;
+  }
+  if (data.target_ministry !== undefined) {
+    out.target_ministry = data.target_ministry
+      ? String(data.target_ministry).trim().slice(0, 140)
+      : null;
+  }
   if (data.protocol_number !== undefined) {
     out.protocol_number = data.protocol_number
       ? String(data.protocol_number).trim().slice(0, 80)
+      : null;
+  }
+  if (data.assignee_label !== undefined) {
+    out.assignee_label = data.assignee_label
+      ? String(data.assignee_label).trim().slice(0, 80)
       : null;
   }
   if (data.assigned_to !== undefined) {
@@ -119,52 +177,127 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
   if (data.due_date !== undefined) {
     out.due_date = data.due_date ? String(data.due_date).slice(0, 10) : null;
   }
+  if (data.stakeholder_id !== undefined) {
+    out.stakeholder_id = data.stakeholder_id ? Number(data.stakeholder_id) : null;
+  }
+  if (data.emenda_id !== undefined) {
+    out.emenda_id = data.emenda_id ? Number(data.emenda_id) : null;
+  }
+  if (data.proposition_id !== undefined) {
+    out.proposition_id = data.proposition_id ? Number(data.proposition_id) : null;
+  }
+  if (data.senado_materia_id !== undefined) {
+    out.senado_materia_id = data.senado_materia_id ? Number(data.senado_materia_id) : null;
+  }
   if (data.notes !== undefined) {
     out.notes = data.notes ? String(data.notes).trim().slice(0, 4000) : null;
+  }
+  if (data.confidential_notes !== undefined) {
+    out.confidential_notes = data.confidential_notes
+      ? String(data.confidential_notes).trim().slice(0, 4000)
+      : null;
+  }
+  if (data.attachment_urls !== undefined) {
+    out.attachment_urls = data.attachment_urls.slice(0, 8);
   }
 
   out.updated_at = new Date().toISOString();
   return out;
 }
 
-async function requireOwnershipAssigneeOrAdmin(
-  demandaId: number,
-  userId: string,
-  isAdmin: boolean,
-  allowSharedCabinetSheet: boolean,
-) {
-  if (isAdmin) return;
+export async function uploadDemandAttachmentAction(formData: FormData): Promise<string> {
+  await requireTabAccess('demandas', { isAction: true });
+  const file = formData.get('file') as File | null;
+  if (!file) throw new Error('Nenhum arquivo selecionado.');
+
+  const ext = ALLOWED_MIMES[file.type];
+  if (!ext) throw new Error('Formato inválido. Use PDF, JPG, PNG ou WEBP.');
+  if (file.size > MAX_BYTES) throw new Error('Arquivo excede 10 MB.');
 
   const admin = createAdminClient();
-  const { data: demand } = await admin
-    .from('demands')
-    .select('created_by, assigned_to')
-    .eq('id', demandaId)
+  await admin.storage
+    .createBucket('demand-attachments', { public: true, fileSizeLimit: MAX_BYTES })
+    .catch(() => undefined);
+
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const { error } = await admin.storage
+    .from('demand-attachments')
+    .upload(path, bytes, { upsert: false, contentType: file.type });
+  if (error) throw new Error(`Falha no envio: ${error.message}`);
+
+  const { data } = admin.storage.from('demand-attachments').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function addDemandUpdateAction(
+  demandId: number,
+  input: { body: string; is_confidential?: boolean; attachment_url?: string | null },
+) {
+  const { userId, email } = await requireTabAccess('demandas', { isAction: true });
+  const cleanBody = String(input.body ?? '').trim().slice(0, 4000);
+  if (!cleanBody) throw new Error('Escreva o despacho/andamento.');
+
+  const admin = createAdminClient();
+  const { data: me } = await admin
+    .from('app_users')
+    .select('name')
+    .eq('id', userId)
+    .maybeSingle();
+
+  const authorName = me?.name || email?.split('@')[0] || 'Gabinete';
+  const isConf = Boolean(input.is_confidential);
+
+  const { data: upd, error } = await admin
+    .from('demand_updates')
+    .insert({
+      demand_id: demandId,
+      author_id: userId,
+      author_name: authorName,
+      body: cleanBody,
+      is_confidential: isConf,
+      attachment_url: input.attachment_url || null,
+    })
+    .select('*')
     .single();
+  if (error) throw new Error(error.message);
 
-  if (!demand) throw new Error('Demanda não encontrada');
-  const isCreator = demand.created_by === userId;
-  const isAssignee = demand.assigned_to === userId;
-  const isSharedCabinetRecord = allowSharedCabinetSheet && demand.created_by === null;
-
-  if (!isCreator && !isAssignee && !isSharedCabinetRecord) {
-    throw new Error('Sem permissão para modificar esta demanda');
+  if (!isConf) {
+    await admin
+      .from('demands')
+      .update({ notes: cleanBody, updated_at: new Date().toISOString() })
+      .eq('id', demandId);
   }
+
+  await logSecurityAudit({
+    actorId: userId,
+    actorEmail: email,
+    action: 'DEMANDA_ADD_UPDATE',
+    resourceType: 'demand_updates',
+    resourceId: upd.id,
+    metadata: { demandId, is_confidential: isConf },
+  });
+
+  revalidateDemandsAll();
+  return upd;
 }
 
 export async function updateDemanda(id: number, data: Partial<DemandaInput>) {
-  const { userId, email, isAdmin } = await requireTabAccess('demandas', { isAction: true });
-  await requireOwnershipAssigneeOrAdmin(id, userId, isAdmin, true);
+  const { userId, email } = await requireTabAccess('demandas', { isAction: true });
+  const admin = createAdminClient();
 
   const payload = sanitizeDemandaFields(data, false);
-  const admin = createAdminClient();
+  if (data.municipality_ibge !== undefined) {
+    const mun = await resolveMunIdByIbge(admin, data.municipality_ibge);
+    payload.municipality_id = mun?.id ?? null;
+    payload.municipality_ibge = mun?.ibge_code ?? null;
+  }
+
   const { data: row, error } = await admin
     .from('demands')
     .update(payload)
     .eq('id', id)
-    .select(
-      '*, assignee:assigned_to(name), stakeholder:stakeholder_id(id, name, short_name, type), municipality:municipality_id(name, ibge_code)',
-    )
+    .select('*')
     .single();
   if (error) throw new Error(error.message);
 
@@ -177,16 +310,21 @@ export async function updateDemanda(id: number, data: Partial<DemandaInput>) {
     metadata: { fields: Object.keys(payload) },
   });
 
-  revalidatePath('/demandas');
-  revalidatePath('/');
+  revalidateDemandsAll();
   return row;
 }
 
 export async function deleteDemanda(id: number) {
   const { userId, email, isAdmin } = await requireTabAccess('demandas', { isAction: true });
-  await requireOwnershipAssigneeOrAdmin(id, userId, isAdmin, false);
-
   const admin = createAdminClient();
+
+  if (!isAdmin) {
+    const { data: d } = await admin.from('demands').select('created_by').eq('id', id).single();
+    if (d?.created_by && d.created_by !== userId) {
+      throw new Error('Apenas o criador ou um administrador pode excluir esta demanda.');
+    }
+  }
+
   const { error } = await admin.from('demands').delete().eq('id', id);
   if (error) throw new Error(error.message);
 
@@ -198,23 +336,36 @@ export async function deleteDemanda(id: number) {
     resourceId: id,
   });
 
-  revalidatePath('/demandas');
-  revalidatePath('/');
+  revalidateDemandsAll();
 }
 
 export async function createDemandaAndReturn(data: DemandaInput) {
   const { userId, email } = await requireTabAccess('demandas', { isAction: true });
-  const payload = sanitizeDemandaFields(data, true);
-
   const admin = createAdminClient();
+
+  const payload = sanitizeDemandaFields(data, true);
+  if (data.municipality_ibge) {
+    const mun = await resolveMunIdByIbge(admin, data.municipality_ibge);
+    payload.municipality_id = mun?.id ?? null;
+    payload.municipality_ibge = mun?.ibge_code ?? null;
+  }
+
   const { data: row, error } = await admin
     .from('demands')
     .insert({ ...payload, created_by: userId })
-    .select(
-      '*, assignee:assigned_to(name), stakeholder:stakeholder_id(id, name, short_name, type), municipality:municipality_id(name, ibge_code)',
-    )
+    .select('*')
     .single();
   if (error) throw new Error(error.message);
+
+  if (payload.notes) {
+    await admin.from('demand_updates').insert({
+      demand_id: row.id,
+      author_id: userId,
+      author_name: payload.assignee_label || email?.split('@')[0] || 'Gabinete',
+      body: payload.notes,
+      is_confidential: false,
+    });
+  }
 
   await logSecurityAudit({
     actorId: userId,
@@ -222,11 +373,10 @@ export async function createDemandaAndReturn(data: DemandaInput) {
     action: 'DEMANDA_CREATE',
     resourceType: 'demands',
     resourceId: row.id,
-    metadata: { title: payload.title, category: payload.category },
+    metadata: { title: payload.title, sector: payload.sector },
   });
 
-  revalidatePath('/demandas');
-  revalidatePath('/');
+  revalidateDemandsAll();
   return row;
 }
 

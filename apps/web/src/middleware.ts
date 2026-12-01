@@ -7,6 +7,7 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isPublic =
     pathname === '/login' ||
+    pathname === '/recepcao' ||
     pathname.startsWith('/auth/') ||
     pathname.startsWith('/api/cron/');
 

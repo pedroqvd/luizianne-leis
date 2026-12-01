@@ -187,21 +187,18 @@ async function triggerMatchmakingRecompute(options?: {
 
   let authQuery = admin
     .from('municipal_authorities')
-    .select('id, name, role, priority_areas, municipality:municipality_id(name, macro_region)')
+    .select('id, name, role, priority_areas, municipality_id, municipality:municipality_id(name, macro_region)')
     .eq('active', true);
   if (options?.authorityId) {
     authQuery = authQuery.eq('id', options.authorityId);
   }
 
-  let demQuery = admin
-    .from('authority_demands')
+  const demQuery = admin
+    .from('demands')
     .select(
-      'id, authority_id, title, description, category, keywords, estimated_value, urgency, target_ministry',
+      'id, stakeholder_id, municipality_id, title, description, category, sector, keywords, estimated_value, urgency, target_ministry',
     )
-    .not('status', 'in', '("atendida","arquivada")');
-  if (options?.authorityId) {
-    demQuery = demQuery.eq('authority_id', options.authorityId);
-  }
+    .not('status', 'in', '("atendida","resolvido","arquivada","arquivado")');
 
   const [{ data: editais }, { data: authorities }, { data: demands }] = await Promise.all([
     editaisQuery,
@@ -213,11 +210,12 @@ async function triggerMatchmakingRecompute(options?: {
     return { matchesUpserted: 0 };
   }
 
-  const demandsByAuth = new Map<string, any[]>();
+  const demandsByMun = new Map<number, any[]>();
   for (const d of demands ?? []) {
-    const list = demandsByAuth.get(d.authority_id) ?? [];
+    if (d.municipality_id == null) continue;
+    const list = demandsByMun.get(d.municipality_id) ?? [];
     list.push(d);
-    demandsByAuth.set(d.authority_id, list);
+    demandsByMun.set(d.municipality_id, list);
   }
 
   const upserts: any[] = [];
@@ -236,7 +234,7 @@ async function triggerMatchmakingRecompute(options?: {
     const edOrg = normalizeStr(`${edital.ministerio} ${edital.orgao}`);
 
     for (const auth of authorities as any[]) {
-      const authDemands = demandsByAuth.get(auth.id) ?? [];
+      const authDemands = demandsByMun.get(auth.municipality_id) ?? [];
       const authPrio = (auth.priority_areas ?? []).map(normalizeStr);
       const munName = Array.isArray(auth.municipality)
         ? auth.municipality[0]?.name
@@ -244,7 +242,7 @@ async function triggerMatchmakingRecompute(options?: {
 
       let bestScore = 0;
       let bestReasons: string[] = [];
-      let bestDemandId: string | null = null;
+      let bestDemandId: number | null = null;
 
       for (const dem of authDemands) {
         let score = 0;
@@ -307,7 +305,7 @@ async function triggerMatchmakingRecompute(options?: {
         upserts.push({
           edital_id: edital.id,
           authority_id: auth.id,
-          demand_id: bestDemandId,
+          real_demand_id: bestDemandId,
           match_score: bestScore,
           match_reasons: bestReasons,
           updated_at: new Date().toISOString(),

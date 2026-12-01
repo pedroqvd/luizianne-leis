@@ -124,7 +124,7 @@ export default async function PainelPage() {
 
   return (
     <div className="space-y-6 animate-fade-in-up">
-      {/* Cabeçalho enxuto + Busca Global Instantânea (Ctrl+K) */}
+      {/* Cabeçalho enxuto + Busca Global */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <h1 className="page-title">Painel</h1>
@@ -171,7 +171,7 @@ export default async function PainelPage() {
             <div className="divide-y divide-slate-100 flex-1">
               {urgentDemands.length === 0 ? (
                 <p className="px-4 py-6 text-xs text-slate-400 text-center">
-                  Nenhuma demanda cadastrada ainda. Registre em Demandas ou a partir de uma Presença.
+                  Nenhuma demanda urgente.
                 </p>
               ) : (
                 urgentDemands.slice(0, 5).map((d: any) => (
@@ -208,7 +208,7 @@ export default async function PainelPage() {
                 href="/demandas"
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-brand-700"
               >
-                Abrir Planilha Executiva de Demandas <ArrowUpRight className="w-3.5 h-3.5" />
+                Demandas <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
@@ -232,14 +232,14 @@ export default async function PainelPage() {
                 <div className="px-4 py-6 text-center">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto mb-1.5" />
                   <p className="text-xs text-slate-500">
-                    Nenhuma emenda marcada com entrave técnico ou licitatório.
+                    Nenhuma emenda com entrave.
                   </p>
                 </div>
               ) : (
                 bottleneckEmendas.slice(0, 5).map((em: any) => (
                   <Link
                     key={em.id}
-                    href={`/emendas?search=${encodeURIComponent(em.codigo_emenda ?? '')}`}
+                    href={`/emendas?etapa=travado_pendencia&search=${encodeURIComponent(em.codigo_emenda ?? '')}`}
                     className="block px-4 py-2.5 hover:bg-slate-50 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -263,7 +263,7 @@ export default async function PainelPage() {
                 href="/emendas"
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-brand-700"
               >
-                Gerenciar Execução Física das Emendas <ArrowUpRight className="w-3.5 h-3.5" />
+                Emendas <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
@@ -285,7 +285,7 @@ export default async function PainelPage() {
             <div className="divide-y divide-slate-100 flex-1">
               {closingEditais.length === 0 ? (
                 <p className="px-4 py-6 text-xs text-slate-400 text-center">
-                  Nenhum edital com encerramento nos próximos 30 dias.
+                  Nenhum edital encerrando.
                 </p>
               ) : (
                 closingEditais.slice(0, 5).map((ed: any) => (
@@ -314,7 +314,7 @@ export default async function PainelPage() {
                 href="/editais"
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-brand-700"
               >
-                Ver Radar PNCP &amp; Matchmaking <ArrowUpRight className="w-3.5 h-3.5" />
+                Editais <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
@@ -328,11 +328,8 @@ export default async function PainelPage() {
             <Landmark className="w-4 h-4 text-brand-600 shrink-0" />
             <div>
               <h2 id="heading-senado" className="text-sm font-semibold text-slate-900">
-                Atuação Parlamentar — Senado Federal (2027–2035) &amp; Acervo Câmara
+                Atuação Parlamentar
               </h2>
-              <p className="text-xs text-slate-500">
-                Integração direta com Dados Abertos do Senado Federal e histórico consolidado 2015–2027
-              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -411,7 +408,7 @@ export default async function PainelPage() {
       <section aria-labelledby="heading-setores">
         <div className="flex items-center justify-between mb-3">
           <h2 id="heading-setores" className="section-label">
-            Visão Setorial Clicável · Pedidos × Emendas Pagas × Entregas na Ponta
+            Setores
           </h2>
         </div>
 
