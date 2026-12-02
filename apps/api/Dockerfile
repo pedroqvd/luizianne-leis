@@ -1,4 +1,4 @@
-FROM node:22-alpine AS builder
+FROM node:25-alpine AS builder
 WORKDIR /app
 
 # Install all deps (including devDeps for the build).
@@ -16,7 +16,7 @@ RUN cd apps/api && npx nest build
 RUN npm prune --workspace=@luizianne/api --omit=dev && npm cache clean --force
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
