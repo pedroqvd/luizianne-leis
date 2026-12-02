@@ -31,7 +31,7 @@ jobs:
       CRON_SECRET: ci-cron-secret-for-tests-1234567890
       SUPABASE_JWT_SECRET: ci-jwt-secret-for-tests-1234567890
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
