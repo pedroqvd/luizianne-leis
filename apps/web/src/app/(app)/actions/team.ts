@@ -1,6 +1,7 @@
 'use server';
 
 import { requireAdminAccess, logSecurityAudit } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { revalidatePath } from 'next/cache';
 
 function revalidateSettings() {
@@ -15,6 +16,16 @@ export async function inviteTeamMember(
   role: 'member' | 'admin' = 'member',
 ) {
   const { userId: actorId, email: actorEmail, admin } = await requireAdminAccess({ isAction: true });
+
+  const rl = await checkRateLimit({
+    key: `team-invite:${actorId}`,
+    maxAttempts: 12,
+    windowSeconds: 3600,
+    blockSeconds: 3600,
+  });
+  if (!rl.allowed) {
+    return { error: 'Muitos convites enviados em sequência. Aguarde alguns minutos.' };
+  }
 
   const cleanEmail = String(email ?? '').trim().toLowerCase();
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {

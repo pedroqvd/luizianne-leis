@@ -997,12 +997,22 @@ export function PresenceClient({
                   <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    placeholder="PIN (4-8 dígitos)"
+                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="PIN (6-8 dígitos)"
                     className="input text-xs pl-8 font-mono tracking-widest py-1.5"
                   />
                 </div>
-                <button type="submit" disabled={pending} className="btn-secondary text-xs py-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPinInput(String(Math.floor(100000 + Math.random() * 900000)))
+                  }
+                  className="btn-secondary text-xs py-1.5"
+                  title="Gerar código numérico aleatório de 6 dígitos"
+                >
+                  Gerar
+                </button>
+                <button type="submit" disabled={pending} className="btn-primary text-xs py-1.5">
                   Salvar PIN
                 </button>
               </form>

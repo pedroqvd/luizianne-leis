@@ -41,6 +41,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline
 
+      - name: Security scan (secrets & Dockerfile hardening via Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'secret,misconfig'
+          severity: 'CRITICAL'
+          exit-code: '1'
+
       - name: Lint workspaces
         run: npm run lint
 

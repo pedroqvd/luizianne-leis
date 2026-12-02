@@ -58,7 +58,8 @@ export default async function ConfiguracoesPage({
     { data: areas },
     { data: subs },
     { data: tabPerms },
-    { data: logs },
+    logsExtRes,
+    backupSettingRes,
   ] = await Promise.all([
     api<any>('/admin/integrations-health').catch(() => null),
     admin.from('app_users').select('*').order('created_at'),
@@ -67,10 +68,40 @@ export default async function ConfiguracoesPage({
     admin.from('user_tab_permissions').select('user_id, tab_slug, enabled'),
     admin
       .from('security_audit_logs')
-      .select('id, actor_email, action, resource_type, resource_id, created_at')
-      .order('created_at', { ascending: false })
-      .limit(30),
+      .select('id, actor_email, action, resource_type, resource_id, severity, ip_hash, prev_hash, row_hash, created_at')
+      .order('id', { ascending: false })
+      .limit(150),
+    admin
+      .from('cabinet_settings')
+      .select('value')
+      .eq('key', 'last_manual_backup_at')
+      .maybeSingle(),
   ]);
+
+  let logs: any[] = logsExtRes.data ?? [];
+  if (logsExtRes.error) {
+    const fallbackLogs = await admin
+      .from('security_audit_logs')
+      .select('id, actor_email, action, resource_type, resource_id, created_at')
+      .order('id', { ascending: false })
+      .limit(150);
+    logs = fallbackLogs.data ?? [];
+  }
+
+  let chainVerified = true;
+  for (let i = 0; i < logs.length - 1; i++) {
+    const curr = logs[i];
+    const older = logs[i + 1];
+    if (
+      curr?.prev_hash &&
+      older?.row_hash &&
+      Number(curr.id) === Number(older.id) + 1 &&
+      curr.prev_hash !== older.row_hash
+    ) {
+      chainVerified = false;
+      break;
+    }
+  }
 
   const subsMap: Record<string, boolean> = {};
   for (const s of subs ?? []) {
@@ -157,7 +188,9 @@ export default async function ConfiguracoesPage({
       tabPermissions={permsMap}
       connectors={connectors}
       checkedAt={health?.checked_at ?? null}
-      auditLogs={(logs ?? []) as AuditLogRow[]}
+      auditLogs={logs as AuditLogRow[]}
+      chainVerified={chainVerified}
+      lastBackupAt={backupSettingRes.data?.value ?? null}
     />
   );
 }

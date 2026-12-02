@@ -52,10 +52,26 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(redirectUrl);
     }
 
-    if (user && pathname === '/login') {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/';
-      return NextResponse.redirect(redirectUrl);
+    if (user) {
+      const { data: aal } = await supabase.auth.mfa
+        .getAuthenticatorAssuranceLevel()
+        .catch(() => ({ data: null }));
+      const requiresSecondFactor =
+        aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2';
+
+      if (requiresSecondFactor && !isPublic) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = '/login';
+        redirectUrl.searchParams.set('mfa', '1');
+        return NextResponse.redirect(redirectUrl);
+      }
+
+      if (!requiresSecondFactor && pathname === '/login') {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = '/';
+        redirectUrl.searchParams.delete('mfa');
+        return NextResponse.redirect(redirectUrl);
+      }
     }
   } catch {
     if (!isPublic) {

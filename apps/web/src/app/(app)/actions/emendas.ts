@@ -2,6 +2,10 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess, logSecurityAudit } from '@/lib/auth-guard';
+import {
+  normalizeProtectedAttachmentList,
+  uploadProtectedFile,
+} from '@/lib/storage-security';
 import { revalidatePath } from 'next/cache';
 
 const ALLOWED_STAGES = new Set([
@@ -21,14 +25,6 @@ const ALLOWED_SECTORS = new Set([
   'agricultura_recursos_hidricos',
   'infraestrutura',
 ]);
-
-const ALLOWED_MIMES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'application/pdf': 'pdf',
-};
-const MAX_BYTES = 10 * 1024 * 1024;
 
 export interface EmendaTrackingInput {
   emenda_id: number;
@@ -51,25 +47,7 @@ export async function uploadEmendaEvidenceAction(formData: FormData): Promise<st
   await requireTabAccess('emendas', { isAction: true });
   const file = formData.get('file') as File | null;
   if (!file) throw new Error('Nenhum arquivo enviado.');
-
-  const ext = ALLOWED_MIMES[file.type];
-  if (!ext) throw new Error('Formato inválido. Use PDF, JPG, PNG ou WEBP.');
-  if (file.size > MAX_BYTES) throw new Error('Arquivo excede 10 MB.');
-
-  const admin = createAdminClient();
-  await admin.storage
-    .createBucket('emenda-evidences', { public: true, fileSizeLimit: MAX_BYTES })
-    .catch(() => undefined);
-
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const { error } = await admin.storage
-    .from('emenda-evidences')
-    .upload(path, bytes, { upsert: false, contentType: file.type });
-  if (error) throw new Error(`Falha ao enviar arquivo: ${error.message}`);
-
-  const { data } = admin.storage.from('emenda-evidences').getPublicUrl(path);
-  return data.publicUrl;
+  return uploadProtectedFile('emenda-evidences', file);
 }
 
 export async function upsertEmendaTrackingAction(input: EmendaTrackingInput) {
@@ -121,7 +99,7 @@ export async function upsertEmendaTrackingAction(input: EmendaTrackingInput) {
     bottleneck_reason: input.bottleneck_reason?.trim().slice(0, 1000) || null,
     delivery_description: input.delivery_description?.trim().slice(0, 2000) || null,
     delivered_at: input.delivered_at ? input.delivered_at.slice(0, 10) : null,
-    evidence_urls: (input.evidence_urls ?? []).slice(0, 8),
+    evidence_urls: normalizeProtectedAttachmentList(input.evidence_urls, 8),
     tracking_notes: input.tracking_notes?.trim().slice(0, 2000) || null,
     confidential_notes: input.confidential_notes?.trim().slice(0, 2000) || null,
     updated_by: userId,

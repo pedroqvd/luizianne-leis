@@ -1,9 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
-import { setupUser } from '@/app/auth/actions';
+import {
+  checkPreLoginRateLimit,
+  logMfaAuditAction,
+  recordFailedLoginAction,
+  resetLoginRateLimitAction,
+  setupUser,
+} from '@/app/auth/actions';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import {
   Mail,
@@ -16,12 +22,15 @@ import {
   ArrowLeft,
   CheckCircle2,
   KeyRound,
+  Smartphone,
 } from 'lucide-react';
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<'login' | 'recovery'>('login');
+  const [mode, setMode] = useState<'login' | 'mfa' | 'recovery'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -29,6 +38,21 @@ export default function LoginPage() {
   const [recoverySent, setRecoverySent] = useState(false);
 
   const supabase = createClient();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.location.search.includes('mfa=1')) return;
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => {
+        const verifiedTotp = data?.totp?.find((f) => f.status === 'verified');
+        if (verifiedTotp) {
+          setMfaFactorId(verifiedTotp.id);
+          setMode('mfa');
+        }
+      })
+      .catch(() => undefined);
+  }, [supabase]);
 
   function checkCapsLock(e: React.KeyboardEvent<HTMLInputElement>) {
     if (typeof e.getModifierState === 'function') {
@@ -38,22 +62,80 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) return;
     setLoading(true);
     setError('');
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+    const rl = await checkPreLoginRateLimit(cleanEmail).catch(() => ({
+      allowed: true,
+      retryAfterSeconds: 0,
+    }));
+    if (!rl.allowed) {
+      setLoading(false);
+      const mins = Math.max(Math.ceil(rl.retryAfterSeconds / 60), 1);
+      setError(`Muitas tentativas seguidas. Aguarde cerca de ${mins} min antes de tentar novamente.`);
+      return;
+    }
+
+    const { error: signInErr } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
       password,
     });
 
-    if (error) {
+    if (signInErr) {
+      await recordFailedLoginAction(cleanEmail).catch(() => undefined);
       setLoading(false);
       setError('Credenciais inválidas. Verifique seu e-mail e senha.');
-    } else {
-      await setupUser().catch(() => undefined);
-      window.location.href = '/';
+      return;
     }
+
+    await resetLoginRateLimitAction(cleanEmail).catch(() => undefined);
+
+    const { data: aal } = await supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .catch(() => ({ data: null }));
+
+    if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified');
+      if (verifiedTotp) {
+        setMfaFactorId(verifiedTotp.id);
+        setMfaCode('');
+        setMode('mfa');
+        setLoading(false);
+        return;
+      }
+    }
+
+    await setupUser().catch(() => undefined);
+    window.location.href = '/';
+  }
+
+  async function handleVerifyMfa(e: React.FormEvent) {
+    e.preventDefault();
+    const code = mfaCode.replace(/\D/g, '');
+    if (!mfaFactorId || code.length !== 6) {
+      setError('Informe o código de 6 dígitos do seu aplicativo autenticador.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+
+    const { error: mfaErr } = await supabase.auth.mfa.challengeAndVerify({
+      factorId: mfaFactorId,
+      code,
+    });
+
+    if (mfaErr) {
+      setLoading(false);
+      setError('Código inválido ou expirado. Tente o próximo código de 6 dígitos.');
+      return;
+    }
+
+    await logMfaAuditAction('MFA_VERIFY_SUCCESS').catch(() => undefined);
+    await setupUser().catch(() => undefined);
+    window.location.href = '/';
   }
 
   async function handleRecovery(e: React.FormEvent) {
@@ -215,6 +297,79 @@ export default function LoginPage() {
                 </button>
               </form>
             </>
+          ) : mode === 'mfa' ? (
+            <div className="px-6 py-6 sm:px-7 sm:py-7">
+              <div className="flex items-center gap-2 mb-1">
+                <Smartphone className="w-4 h-4 text-brand-600" />
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                  Verificação em 2 etapas
+                </h1>
+              </div>
+              <p className="text-xs text-slate-500 leading-relaxed mb-5">
+                Digite o código de 6 dígitos exibido no seu aplicativo autenticador.
+              </p>
+
+              <form onSubmit={handleVerifyMfa} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-mfa-code"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
+                  >
+                    Código autenticador
+                  </label>
+                  <input
+                    id="login-mfa-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    required
+                    className="input h-11 text-center font-mono text-base tracking-[0.35em]"
+                  />
+                </div>
+
+                {error && (
+                  <div className="text-xs text-brand-700 bg-brand-50 border border-brand-200 rounded-lg px-3 py-2.5">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="btn-primary w-full h-10 justify-center"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Validando…
+                      </>
+                    ) : (
+                      <>
+                        Confirmar acesso
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabase.auth.signOut().catch(() => undefined);
+                      setMode('login');
+                      setMfaCode('');
+                      setError('');
+                    }}
+                    className="btn-secondary w-full h-10 justify-center"
+                  >
+                    <ArrowLeft className="w-4 h-4" /> Trocar conta
+                  </button>
+                </div>
+              </form>
+            </div>
           ) : (
             <div className="px-6 py-6 sm:px-7 sm:py-7">
               <div className="flex items-center gap-2 mb-1">

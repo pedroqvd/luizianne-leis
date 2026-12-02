@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess } from '@/lib/auth-guard';
+import { normalizeProtectedAttachmentList } from '@/lib/storage-security';
 import { EmendasClient } from './EmendasClient';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +10,7 @@ export default async function EmendasPage({
 }: {
   searchParams?: { search?: string; municipio?: string; ano?: string; etapa?: string };
 }) {
-  await requireTabAccess('emendas');
+  const { isAdmin } = await requireTabAccess('emendas');
 
   const admin = createAdminClient();
   const [
@@ -43,7 +44,13 @@ export default async function EmendasPage({
   ]);
 
   const trackMap = new Map<number, any>();
-  for (const t of tracking ?? []) trackMap.set(t.emenda_id, t);
+  for (const t of tracking ?? []) {
+    trackMap.set(t.emenda_id, {
+      ...t,
+      evidence_urls: normalizeProtectedAttachmentList(t.evidence_urls, 8),
+      confidential_notes: isAdmin ? t.confidential_notes : null,
+    });
+  }
 
   const rows = (emendas ?? []).map((e: any) => ({
     ...e,

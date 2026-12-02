@@ -3,6 +3,79 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { logSecurityAudit } from '@/lib/auth-guard';
+import {
+  checkRateLimit,
+  getRequestClientContext,
+  resetRateLimit,
+} from '@/lib/rate-limit';
+
+function buildLoginBucketKey(email: string, ipHash: string): string {
+  const normEmail = String(email ?? '').trim().toLowerCase().slice(0, 120);
+  return `auth-login:${ipHash}:${normEmail || 'anon'}`;
+}
+
+export async function checkPreLoginRateLimit(email: string): Promise<{
+  allowed: boolean;
+  retryAfterSeconds: number;
+}> {
+  const { ipHash } = getRequestClientContext();
+  const rl = await checkRateLimit({
+    key: buildLoginBucketKey(email, ipHash),
+    maxAttempts: 8,
+    windowSeconds: 900,
+    blockSeconds: 900,
+  });
+
+  if (!rl.allowed) {
+    await logSecurityAudit({
+      actorId: null,
+      actorEmail: String(email ?? '').trim().toLowerCase().slice(0, 120) || null,
+      action: 'AUTH_LOGIN_LOCKOUT',
+      resourceType: 'auth',
+      severity: 'critical',
+      metadata: { retryAfterSeconds: rl.retryAfterSeconds },
+    });
+  }
+
+  return { allowed: rl.allowed, retryAfterSeconds: rl.retryAfterSeconds };
+}
+
+export async function recordFailedLoginAction(email: string): Promise<void> {
+  const cleanEmail = String(email ?? '').trim().toLowerCase().slice(0, 120) || null;
+  await logSecurityAudit({
+    actorId: null,
+    actorEmail: cleanEmail,
+    action: 'AUTH_LOGIN_FAILED',
+    resourceType: 'auth',
+    severity: 'warning',
+  });
+}
+
+export async function resetLoginRateLimitAction(email: string): Promise<void> {
+  const { ipHash } = getRequestClientContext();
+  await resetRateLimit(buildLoginBucketKey(email, ipHash));
+}
+
+export async function logMfaAuditAction(
+  action: 'MFA_ENROLL' | 'MFA_UNENROLL' | 'MFA_VERIFY_SUCCESS',
+): Promise<void> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    await logSecurityAudit({
+      actorId: user.id,
+      actorEmail: user.email ?? null,
+      action,
+      resourceType: 'auth_mfa',
+      resourceId: user.id,
+    });
+  } catch {
+    // Non-fatal
+  }
+}
 
 /**
  * Inicializa o registro do usuário autenticado em `app_users` de forma segura:

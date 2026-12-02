@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as crypto from 'node:crypto';
 import { buildEndpointUrl } from '@/lib/api-url';
+import { checkRateLimit, hashIpForAudit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,24 @@ export async function GET(request: NextRequest) {
     if (!authorized) {
       return NextResponse.json({ ok: false, error: 'Unauthorized cron request' }, { status: 401 });
     }
+  } else {
+    // Preserva o cron diário da Vercel (vercel.json) caso CRON_SECRET ainda não esteja cadastrado, limitando abuso externo
+    const rawIp =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+      request.headers.get('x-real-ip') ??
+      'unknown';
+    const rl = await checkRateLimit({
+      key: `cron-keepalive:${hashIpForAudit(rawIp)}`,
+      maxAttempts: 6,
+      windowSeconds: 3600,
+      blockSeconds: 3600,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } },
+      );
+    }
   }
 
   const targetUrl = buildEndpointUrl('/admin/auto-sync');
@@ -53,13 +72,12 @@ export async function GET(request: NextRequest) {
       status: res.status,
       backend: data,
     });
-  } catch (e: any) {
+  } catch {
     return NextResponse.json(
       {
         ok: false,
         wakingUp: true,
-        targetUrl,
-        message: e?.message ?? 'Waking up Render instance',
+        message: 'Waking up backend instance',
       },
       { status: 202 },
     );

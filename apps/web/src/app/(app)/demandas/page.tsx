@@ -2,6 +2,10 @@ export const dynamic = 'force-dynamic';
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess } from '@/lib/auth-guard';
+import {
+  normalizeProtectedAttachmentList,
+  normalizeProtectedAttachmentUrl,
+} from '@/lib/storage-security';
 import { DemandasClient } from './DemandasClient';
 
 export default async function DemandasPage({
@@ -9,7 +13,7 @@ export default async function DemandasPage({
 }: {
   searchParams?: { id?: string; setor?: string; tipo?: string; municipio?: string };
 }) {
-  await requireTabAccess('demandas');
+  const { userId, isAdmin } = await requireTabAccess('demandas');
 
   const admin = createAdminClient();
   const [
@@ -84,8 +88,14 @@ export default async function DemandasPage({
 
   const updatesByDemand = new Map<number, any[]>();
   for (const u of rawUpdates ?? []) {
+    if (u.is_confidential && !isAdmin && u.author_id !== userId) {
+      continue;
+    }
     const arr = updatesByDemand.get(u.demand_id) ?? [];
-    arr.push(u);
+    arr.push({
+      ...u,
+      attachment_url: normalizeProtectedAttachmentUrl(u.attachment_url),
+    });
     updatesByDemand.set(u.demand_id, arr);
   }
 
@@ -111,6 +121,8 @@ export default async function DemandasPage({
     const assigneeUser = d.assigned_to ? userMap.get(d.assigned_to) : undefined;
     return {
       ...d,
+      confidential_notes: isAdmin || d.created_by === userId ? d.confidential_notes : null,
+      attachment_urls: normalizeProtectedAttachmentList(d.attachment_urls, 8),
       assignee: assigneeUser ? { name: assigneeUser.name ?? assigneeUser.email } : null,
       municipality_name: mun?.name ?? null,
       municipality_ibge: mun?.ibge_code ?? d.municipality_ibge ?? null,

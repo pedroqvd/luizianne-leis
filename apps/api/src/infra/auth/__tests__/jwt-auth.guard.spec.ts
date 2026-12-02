@@ -43,8 +43,9 @@ describe('JwtAuthGuard', () => {
     headers: Record<string, string> = {},
     isPublic = false,
     query: Record<string, string> = {},
+    path = '/api/territorio/overview',
   ): ExecutionContext {
-    const request = { headers, query, user: undefined };
+    const request = { headers, query, path, url: path, user: undefined };
     const context = {
       switchToHttp: () => ({ getRequest: () => request }),
       getHandler: () => ({}),
@@ -128,5 +129,18 @@ describe('JwtAuthGuard', () => {
     const ctx = mockContext({ authorization: `Bearer valid-token` });
     expect(await guard.canActivate(ctx)).toBe(true);
     expect(global.fetch).toHaveBeenCalledWith('http://localhost/auth/v1/user', expect.anything());
+  });
+
+  it('should allow ?token= ONLY on /api/notifications/stream and reject on regular routes', async () => {
+    const token = signHmacJwt({
+      sub: 'user-sse-1',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+
+    const sseCtx = mockContext({}, false, { token }, '/api/notifications/stream');
+    expect(await guard.canActivate(sseCtx)).toBe(true);
+
+    const regularCtx = mockContext({}, false, { token }, '/api/territorio/overview');
+    await expect(guard.canActivate(regularCtx)).rejects.toThrow('Token de autenticação ausente');
   });
 });

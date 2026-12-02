@@ -3,6 +3,16 @@
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess, requireAdminAccess, logSecurityAudit } from '@/lib/auth-guard';
+import {
+  checkRateLimit,
+  getRequestClientContext,
+  resetRateLimit,
+} from '@/lib/rate-limit';
+import {
+  normalizeProtectedAttachmentList,
+  normalizeProtectedAttachmentUrl,
+  uploadProtectedFile,
+} from '@/lib/storage-security';
 import { revalidatePath } from 'next/cache';
 
 const ALLOWED_LOCATIONS = new Set(['brasilia', 'fortaleza', 'interior', 'ceara', 'outro']);
@@ -33,14 +43,6 @@ const ALLOWED_DEMAND_TYPES = new Set([
   'oficio_indicacao',
 ]);
 const ALLOWED_URGENCIES = new Set(['urgente', 'alta', 'normal', 'baixa']);
-
-const ALLOWED_MIMES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'application/pdf': 'pdf',
-};
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 function normalizeTextKey(v: string): string {
   return (v ?? '')
@@ -115,32 +117,7 @@ export async function uploadPresencePhoto(formData: FormData): Promise<string> {
   const file = (formData.get('photo') ?? formData.get('file')) as File | null;
   if (!file) throw new Error('Nenhum arquivo enviado');
 
-  const safeExt = ALLOWED_MIMES[file.type];
-  if (!safeExt) {
-    throw new Error('Formato inválido. Envie JPG, PNG, WEBP ou PDF.');
-  }
-  if (file.size > MAX_ATTACHMENT_BYTES) {
-    throw new Error('O arquivo deve ter no máximo 10 MB.');
-  }
-
-  const admin = createAdminClient();
-  await admin.storage
-    .createBucket('presence-photos', { public: true, fileSizeLimit: MAX_ATTACHMENT_BYTES })
-    .catch(() => undefined);
-
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${safeExt}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
-
-  const { error: uploadError } = await admin.storage
-    .from('presence-photos')
-    .upload(path, bytes, { upsert: false, contentType: file.type });
-
-  if (uploadError) {
-    throw new Error(`Erro ao enviar arquivo: ${uploadError.message}`);
-  }
-
-  const { data } = admin.storage.from('presence-photos').getPublicUrl(path);
-  return data.publicUrl;
+  return uploadProtectedFile('presence-photos', file);
 }
 
 async function syncPresenceAttendees(
@@ -242,30 +219,8 @@ export async function createPresenceRecord(data: CreatePresencePayload) {
     ? data.attended_by.map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 8)
     : [];
 
-  const safeAttachments = Array.isArray(data.attachment_urls)
-    ? data.attachment_urls
-        .filter((u) => {
-          try {
-            const parsed = new URL(u);
-            return parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co');
-          } catch {
-            return false;
-          }
-        })
-        .slice(0, 6)
-    : [];
-
-  let safePhotoUrl: string | null = null;
-  if (data.photo_url) {
-    try {
-      const parsed = new URL(data.photo_url);
-      if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co')) {
-        safePhotoUrl = data.photo_url;
-      }
-    } catch {
-      throw new Error('URL de anexo inválida');
-    }
-  }
+  const safeAttachments = normalizeProtectedAttachmentList(data.attachment_urls, 6);
+  const safePhotoUrl = normalizeProtectedAttachmentUrl(data.photo_url);
 
   const admin = createAdminClient();
   const { data: allMuns } = await admin.from('ceara_municipalities').select('id, ibge_code, name');
@@ -500,10 +455,10 @@ export async function updatePresenceRecord(
     patch.stakeholder_id = data.stakeholder_id || null;
   }
   if (data.photo_url !== undefined) {
-    patch.photo_url = data.photo_url || null;
+    patch.photo_url = normalizeProtectedAttachmentUrl(data.photo_url);
   }
   if (data.attachment_urls !== undefined) {
-    patch.attachment_urls = data.attachment_urls.slice(0, 6);
+    patch.attachment_urls = normalizeProtectedAttachmentList(data.attachment_urls, 6);
   }
 
   const { data: updated, error } = await admin
@@ -733,8 +688,8 @@ export async function deletePresenceRecord(id: number) {
 export async function updateReceptionPinAction(newPin: string) {
   const { userId, email, admin } = await requireAdminAccess({ isAction: true });
   const clean = String(newPin ?? '').trim();
-  if (!/^\d{4,8}$/.test(clean)) {
-    throw new Error('O PIN da recepção deve conter de 4 a 8 números.');
+  if (!/^\d{6,8}$/.test(clean)) {
+    throw new Error('O novo PIN da recepção deve conter de 6 a 8 números.');
   }
   await admin
     .from('cabinet_settings')
@@ -764,6 +719,31 @@ export async function submitReceptionCheckinAction(payload: {
     social_handle?: string;
   }>;
 }) {
+  const { ipHash } = getRequestClientContext();
+  const rlKey = `reception-pin:${ipHash}`;
+  const rl = await checkRateLimit({
+    key: rlKey,
+    maxAttempts: 5,
+    windowSeconds: 900,
+    blockSeconds: 900,
+  });
+
+  if (!rl.allowed) {
+    await logSecurityAudit({
+      actorId: null,
+      actorEmail: null,
+      action: 'RECEPTION_PIN_LOCKOUT',
+      resourceType: 'cabinet_settings',
+      resourceId: 'reception_pin',
+      severity: 'critical',
+      metadata: { location: payload.location, retryAfterSeconds: rl.retryAfterSeconds },
+    });
+    const mins = Math.max(Math.ceil(rl.retryAfterSeconds / 60), 1);
+    throw new Error(
+      `Muitas tentativas incorretas. Aguarde cerca de ${mins} min ou avise a recepção do gabinete.`,
+    );
+  }
+
   const admin = createAdminClient();
   const { data: pinRow } = await admin
     .from('cabinet_settings')
@@ -778,8 +758,19 @@ export async function submitReceptionCheckinAction(payload: {
   const bufB = Buffer.from(providedPin);
   const pinValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
   if (!pinValid) {
+    await logSecurityAudit({
+      actorId: null,
+      actorEmail: null,
+      action: 'RECEPTION_PIN_INVALID',
+      resourceType: 'cabinet_settings',
+      resourceId: 'reception_pin',
+      severity: 'warning',
+      metadata: { location: payload.location, remainingAttempts: rl.remaining },
+    });
     throw new Error('PIN da recepção inválido. Confirme o código na recepção do gabinete.');
   }
+
+  await resetRateLimit(rlKey);
 
   const validAtts = (payload.attendees ?? []).filter((a) => a.attendee_name?.trim());
   if (validAtts.length === 0) {

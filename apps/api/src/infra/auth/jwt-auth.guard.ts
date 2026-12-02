@@ -139,9 +139,14 @@ export class JwtAuthGuard implements CanActivate {
       return token.length > 0 ? token : null;
     }
 
-    const queryToken = request.query?.token;
-    if (typeof queryToken === 'string' && queryToken.trim().length > 0) {
-      return queryToken.trim();
+    // Query token (?token=) é aceito exclusivamente no stream SSE (EventSource nativo não envia headers customizados)
+    const rawPath = String(request.path ?? request.url ?? '').split('?')[0];
+    const isSseStream = /^\/?(?:api\/)?notifications\/stream\/?$/.test(rawPath);
+    if (isSseStream) {
+      const queryToken = request.query?.token;
+      if (typeof queryToken === 'string' && queryToken.trim().length > 0) {
+        return queryToken.trim();
+      }
     }
 
     return null;
@@ -290,6 +295,12 @@ export class JwtAuthGuard implements CanActivate {
     if (!headerB64 || !payloadB64 || !signatureB64) return null;
 
     try {
+      const headerJson = Buffer.from(headerB64, 'base64url').toString('utf8');
+      const header = JSON.parse(headerJson) as Record<string, unknown>;
+      if (String(header?.alg ?? '').toUpperCase() !== 'HS256') {
+        return null;
+      }
+
       const expectedSig = crypto
         .createHmac('sha256', secret)
         .update(`${headerB64}.${payloadB64}`)

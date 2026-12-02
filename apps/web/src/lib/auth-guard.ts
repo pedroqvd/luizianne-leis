@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ALL_TAB_SLUGS, isTabAllowed, type TabSlug } from '@/lib/navigation';
+import { getRequestClientContext } from '@/lib/rate-limit';
 
 export interface UserAccessContext {
   userId: string | null;
@@ -151,24 +152,87 @@ export async function requireAdminAccess(options?: { isAction?: boolean }) {
   return { userId: ctx.userId, email: ctx.email, admin: createAdminClient() };
 }
 
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+
+function inferAuditSeverity(action: string, explicit?: AuditSeverity): AuditSeverity {
+  if (explicit) return explicit;
+  const upper = action.toUpperCase();
+  if (
+    upper.includes('LOCKOUT') ||
+    upper.includes('BRUTEFORCE') ||
+    upper.includes('MEMBER_REMOVE') ||
+    upper.includes('ROLE_UPDATE') ||
+    upper.includes('BACKUP_EXPORT') ||
+    upper.includes('MFA_UNENROLL')
+  ) {
+    return 'critical';
+  }
+  if (
+    upper.includes('DELETE') ||
+    upper.includes('PIN_INVALID') ||
+    upper.includes('PIN_UPDATE') ||
+    upper.includes('PERMISSION') ||
+    upper.includes('INVITE') ||
+    upper.includes('MFA_') ||
+    upper.includes('AUDIT_EXPORT')
+  ) {
+    return 'warning';
+  }
+  return 'info';
+}
+
 export async function logSecurityAudit(params: {
   actorId: string | null;
   actorEmail?: string | null;
   action: string;
   resourceType: string;
   resourceId?: string | number | null;
+  severity?: AuditSeverity;
   metadata?: Record<string, any>;
 }) {
+  const severity = inferAuditSeverity(params.action, params.severity);
+  const { ipHash, userAgent } = getRequestClientContext();
+
   try {
     const admin = createAdminClient();
-    await admin.from('security_audit_logs').insert({
+    const baseRow = {
       actor_id: params.actorId,
       actor_email: params.actorEmail ?? null,
       action: params.action,
       resource_type: params.resourceType,
       resource_id: params.resourceId != null ? String(params.resourceId) : null,
       metadata: params.metadata ?? {},
+    };
+
+    const { error } = await admin.from('security_audit_logs').insert({
+      ...baseRow,
+      severity,
+      ip_hash: ipHash,
+      user_agent: userAgent,
     });
+
+    if (error) {
+      // Fallback caso a migration 030 ainda esteja em andamento durante o deploy paralelo
+      await admin.from('security_audit_logs').insert(baseRow);
+    }
+
+    if (severity === 'critical' && process.env.SECURITY_ALERT_WEBHOOK_URL?.trim()) {
+      fetch(process.env.SECURITY_ALERT_WEBHOOK_URL.trim(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          source: 'luizianne-plataforma-interna',
+          severity,
+          action: params.action,
+          actorEmail: params.actorEmail ?? 'anônimo',
+          resourceType: params.resourceType,
+          resourceId: params.resourceId ?? null,
+          ipHash,
+          timestamp: new Date().toISOString(),
+        }),
+        signal: AbortSignal.timeout(4_000),
+      }).catch(() => undefined);
+    }
   } catch {
     // Non-fatal if audit table is not yet migrated in dev
   }

@@ -2,6 +2,11 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess, logSecurityAudit } from '@/lib/auth-guard';
+import {
+  normalizeProtectedAttachmentList,
+  normalizeProtectedAttachmentUrl,
+  uploadProtectedFile,
+} from '@/lib/storage-security';
 import { revalidatePath } from 'next/cache';
 
 const ALLOWED_STATUSES = new Set([
@@ -33,14 +38,6 @@ const ALLOWED_SECTORS = new Set([
   'agricultura_recursos_hidricos',
   'infraestrutura',
 ]);
-
-const ALLOWED_MIMES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'application/pdf': 'pdf',
-};
-const MAX_BYTES = 10 * 1024 * 1024;
 
 export interface DemandaInput {
   title: string;
@@ -198,7 +195,7 @@ function sanitizeDemandaFields(data: Partial<DemandaInput>, isCreate: boolean) {
       : null;
   }
   if (data.attachment_urls !== undefined) {
-    out.attachment_urls = data.attachment_urls.slice(0, 8);
+    out.attachment_urls = normalizeProtectedAttachmentList(data.attachment_urls, 8);
   }
 
   out.updated_at = new Date().toISOString();
@@ -209,25 +206,7 @@ export async function uploadDemandAttachmentAction(formData: FormData): Promise<
   await requireTabAccess('demandas', { isAction: true });
   const file = formData.get('file') as File | null;
   if (!file) throw new Error('Nenhum arquivo selecionado.');
-
-  const ext = ALLOWED_MIMES[file.type];
-  if (!ext) throw new Error('Formato inválido. Use PDF, JPG, PNG ou WEBP.');
-  if (file.size > MAX_BYTES) throw new Error('Arquivo excede 10 MB.');
-
-  const admin = createAdminClient();
-  await admin.storage
-    .createBucket('demand-attachments', { public: true, fileSizeLimit: MAX_BYTES })
-    .catch(() => undefined);
-
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const { error } = await admin.storage
-    .from('demand-attachments')
-    .upload(path, bytes, { upsert: false, contentType: file.type });
-  if (error) throw new Error(`Falha no envio: ${error.message}`);
-
-  const { data } = admin.storage.from('demand-attachments').getPublicUrl(path);
-  return data.publicUrl;
+  return uploadProtectedFile('demand-attachments', file);
 }
 
 export async function addDemandUpdateAction(
@@ -256,7 +235,7 @@ export async function addDemandUpdateAction(
       author_name: authorName,
       body: cleanBody,
       is_confidential: isConf,
-      attachment_url: input.attachment_url || null,
+      attachment_url: normalizeProtectedAttachmentUrl(input.attachment_url),
     })
     .select('*')
     .single();

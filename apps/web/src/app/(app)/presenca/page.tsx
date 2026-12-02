@@ -3,6 +3,10 @@ export const dynamic = 'force-dynamic';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireTabAccess } from '@/lib/auth-guard';
 import {
+  normalizeProtectedAttachmentList,
+  normalizeProtectedAttachmentUrl,
+} from '@/lib/storage-security';
+import {
   PresenceClient,
   type AttendeeRowView,
   type LinkedDemandStub,
@@ -109,6 +113,8 @@ export default async function PresencaPage({
     const stk = r.stakeholder_id ? stkById.get(r.stakeholder_id) : undefined;
     return {
       ...r,
+      photo_url: normalizeProtectedAttachmentUrl(r.photo_url),
+      attachment_urls: normalizeProtectedAttachmentList(r.attachment_urls, 6),
       municipality_name: mun?.name ?? null,
       municipality_ibge: mun?.ibge_code ?? r.municipality_ibge ?? null,
       stakeholder_name: stk?.short_name ?? stk?.name ?? null,
