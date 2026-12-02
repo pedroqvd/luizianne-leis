@@ -108,7 +108,7 @@ jobs:
 
       - name: Salvar backup tático de 3 em 3 dias (retenção 30 dias)
         if: steps.check_secrets.outputs.configured == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backup-gabinete-3d-${{ env.STAMP }}
           path: out-encrypted/
@@ -117,7 +117,7 @@ jobs:
 
       - name: Salvar checkpoint sazonal mensal (retenção máxima 90 dias)
         if: steps.check_secrets.outputs.configured == 'true' && steps.check_secrets.outputs.is_seasonal == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backup-sazonal-mensal-${{ env.STAMP }}
           path: out-encrypted/
