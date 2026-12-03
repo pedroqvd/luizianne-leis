@@ -72,7 +72,10 @@ jobs:
             --table='public.presence_attendees' \
             --table='public.demands' \
             --table='public.demand_updates' \
+            --table='public.emendas_orcamentarias' \
+            --table='public.emenda_documentos' \
             --table='public.emenda_tracking' \
+            --table='public.emenda_allocations' \
             --table='public.stakeholders' \
             --table='public.municipal_authorities' \
             --table='public.authority_demands' \

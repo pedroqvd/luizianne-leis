@@ -47,7 +47,10 @@ export async function GET(request: NextRequest) {
     cabinetContacts,
     demands,
     demandUpdates,
+    emendasOrc,
     emendaTracking,
+    emendaAllocations,
+    emendaDocumentos,
     stakeholders,
     municipalAuthorities,
     authorityDemands,
@@ -63,7 +66,10 @@ export async function GET(request: NextRequest) {
     admin.from('cabinet_contacts').select('*').order('id', { ascending: true }).limit(20000),
     admin.from('demands').select('*').order('id', { ascending: true }).limit(10000),
     admin.from('demand_updates').select('*').order('id', { ascending: true }).limit(25000),
+    admin.from('emendas_orcamentarias').select('*').order('id', { ascending: true }).limit(10000),
     admin.from('emenda_tracking').select('*').order('emenda_id', { ascending: true }).limit(10000),
+    admin.from('emenda_allocations').select('*').order('id', { ascending: true }).limit(20000),
+    admin.from('emenda_documentos').select('*').order('id', { ascending: true }).limit(20000),
     admin.from('stakeholders').select('*').order('id', { ascending: true }).limit(10000),
     admin.from('municipal_authorities').select('*').order('id', { ascending: true }).limit(5000),
     admin.from('authority_demands').select('*').order('id', { ascending: true }).limit(10000),
@@ -173,20 +179,38 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    for (const a of emendaAllocations.data ?? []) {
+      lines.push(
+        [
+          csvCell('EMENDA_DESTINACAO'),
+          csvCell(a.emenda_id),
+          csvCell(a.data_repasse || a.delivered_at || a.updated_at?.slice(0, 10)),
+          csvCell(a.municipality_ibge),
+          csvCell(a.objeto_especifico || a.tipo_destinacao),
+          csvCell([a.entidade_nome, a.municipality_name].filter(Boolean).join(' / ')),
+          csvCell(a.entidade_cnpj),
+          csvCell(a.execution_stage),
+          csvCell(a.sector),
+          csvCell(a.valor_repassado_pago ?? a.valor_indicado),
+          csvCell([a.documento_repasse, a.delivery_description, a.bottleneck_reason].filter(Boolean).join(' | ')),
+        ].join(';'),
+      );
+    }
+
     for (const e of emendaTracking.data ?? []) {
       lines.push(
         [
-          csvCell('EMENDA_EXECUCAO'),
+          csvCell('EMENDA_RASTREIO'),
           csvCell(e.emenda_id),
           csvCell(e.delivered_at || e.updated_at?.slice(0, 10)),
           csvCell(e.real_municipality_ibge),
-          csvCell(e.codigo_emenda),
-          csvCell(e.real_municipality_name),
-          csvCell(''),
+          csvCell(e.objeto_titulo || e.codigo_emenda),
+          csvCell([e.rota_recurso, e.orgao_estadual, e.real_municipality_name].filter(Boolean).join(' - ')),
+          csvCell(e.autoria_vinculo),
           csvCell(e.execution_stage),
           csvCell(e.sector),
-          csvCell(''),
-          csvCell([e.delivery_description, e.bottleneck_reason, e.tracking_notes].filter(Boolean).join(' | ')),
+          csvCell(e.valor_cota_luizianne),
+          csvCell([e.instrumento_estadual, e.delivery_description, e.bottleneck_reason, e.tracking_notes].filter(Boolean).join(' | ')),
         ].join(';'),
       );
     }
@@ -208,7 +232,10 @@ export async function GET(request: NextRequest) {
     cabinet_contacts: cabinetContacts.data ?? [],
     demands: demands.data ?? [],
     demand_updates: demandUpdates.data ?? [],
+    emendas_orcamentarias: (emendasOrc.data ?? []).map(({ payload: _p, ...rest }: any) => rest),
     emenda_tracking: emendaTracking.data ?? [],
+    emenda_allocations: emendaAllocations.data ?? [],
+    emenda_documentos: (emendaDocumentos.data ?? []).map(({ payload: _p, ...rest }: any) => rest),
     stakeholders: stakeholders.data ?? [],
     municipal_authorities: municipalAuthorities.data ?? [],
     authority_demands: authorityDemands.data ?? [],
@@ -224,7 +251,7 @@ export async function GET(request: NextRequest) {
   const sha256 = crypto.createHash('sha256').update(tablesJson, 'utf8').digest('hex');
 
   const bundle = JSON.stringify({
-    schema_version: '030',
+    schema_version: '031',
     platform: 'Senadora Luizianne Lins — Plataforma Interna',
     exported_at: exportedAt,
     exported_by: ctx.email,

@@ -20,15 +20,23 @@ export interface EmendaUpsertItem {
   codigo_emenda: string | null;
   numero_emenda?: string | null;
   tipo_emenda?: string | null;
+  nome_autor?: string | null;
+  codigo_autor?: string | null;
   funcao?: string | null;
   descricao_funcao?: string | null;
   subfuncao?: string | null;
   descricao_subfuncao?: string | null;
   descricao?: string | null;
+  localidade_gasto?: string | null;
+  esfera_destino_oficial?: string | null;
   valor_dotacao?: number | null;
   valor_empenhado?: number | null;
   valor_liquidado?: number | null;
   valor_pago?: number | null;
+  valor_resto_inscrito?: number | null;
+  valor_resto_cancelado?: number | null;
+  valor_resto_pago?: number | null;
+  valor_pago_total?: number | null;
   orgao_orcamentario?: string | null;
   municipio?: string | null;
   uf?: string | null;
@@ -36,13 +44,74 @@ export interface EmendaUpsertItem {
   payload?: any;
 }
 
-const EMENDAS_BATCH_CHUNK_SIZE = 100;
+export interface EmendaDocumentoUpsertItem {
+  codigo_documento: string;
+  fase: 'empenho' | 'liquidacao' | 'pagamento' | 'outro';
+  especie_tipo?: string | null;
+  data_documento?: string | null;
+  valor?: number | null;
+  cnpj_favorecido?: string | null;
+  nome_favorecido?: string | null;
+  tipo_favorecido:
+    | 'governo_estado'
+    | 'fundo_municipal_prefeitura'
+    | 'instituicao_entidade'
+    | 'orgao_federal'
+    | 'outro';
+  orgao_superior?: string | null;
+  unidade_gestora?: string | null;
+  acao_orcamentaria?: string | null;
+  observacao?: string | null;
+  payload?: any;
+}
 
-function inferMandateCycle(ano: number): { casa: 'CD' | 'SF'; cycle: string } {
+const EMENDAS_BATCH_CHUNK_SIZE = 80;
+
+export function inferMandateCycle(ano: number): { casa: 'CD' | 'SF'; cycle: string } {
   if (ano >= 2027) return { casa: 'SF', cycle: 'senado_2027_2035' };
   if (ano >= 2023) return { casa: 'CD', cycle: 'camara_57_2023_2027' };
   if (ano >= 2019) return { casa: 'CD', cycle: 'camara_56_2019_2023' };
   return { casa: 'CD', cycle: 'camara_55_2015_2019' };
+}
+
+export function classifyFavorecido(
+  nome?: string | null,
+  cnpj?: string | null,
+): EmendaDocumentoUpsertItem['tipo_favorecido'] {
+  const n = (nome ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  if (!n && !cnpj) return 'outro';
+
+  if (
+    /\b(FUNDO ESTADUAL|ESTADO DO CEARA|GOVERNO DO ESTADO|SECRETARIA DA SAUDE DO ESTADO|SECRETARIA DE ESTADO|SESA|SOP\b|SUPERINTENDENCIA DE OBRAS PUBLICAS|SECRETARIA DO DESENVOLVIMENTO AGRARIO|SECULT|TESOURO DO ESTADO)\b/.test(
+      n,
+    )
+  ) {
+    return 'governo_estado';
+  }
+
+  if (/\b(FUNDO MUNICIPAL|MUNICIPIO DE|PREFEITURA MUNICIPAL|SECRETARIA MUNICIPAL)\b/.test(n)) {
+    return 'fundo_municipal_prefeitura';
+  }
+
+  if (
+    /\b(MINISTERIO|DNOCS|CODEVASF|INCRA|IPHAN|FNDE|FUNASA|IBAMA|ICMBIO)\b/.test(n) &&
+    !/\b(UNIVERSIDADE|INSTITUTO FEDERAL|HOSPITAL UNIVERSITARIO)\b/.test(n)
+  ) {
+    return 'orgao_federal';
+  }
+
+  if (
+    /\b(SANTA CASA|HOSPITAL|MATERNIDADE|ASSOCIACAO|FUNDACAO|INSTITUTO|UNIVERSIDADE|UFC|IFCE|UNILAB|UFCA|SINDICATO|COOPERATIVA|ONG|OSC|BENEFICENTE|CASA DE SAUDE|APAE)\b/.test(
+      n,
+    )
+  ) {
+    return 'instituicao_entidade';
+  }
+
+  return cnpj && cnpj.replace(/\D/g, '').length === 14 ? 'instituicao_entidade' : 'outro';
 }
 
 @Injectable()
@@ -51,24 +120,47 @@ export class EmendasOrcRepository {
 
   async upsert(e: EmendaUpsertItem) {
     const inferred = inferMandateCycle(e.ano);
+    const pagoAno = e.valor_pago ?? 0;
+    const restoPago = e.valor_resto_pago ?? 0;
+    const pagoTotal = e.valor_pago_total ?? pagoAno + restoPago;
+
     await this.pool.query(
       `INSERT INTO emendas_orcamentarias
          (ano, casa, mandate_cycle, codigo_emenda, numero_emenda, tipo_emenda,
-          funcao, descricao_funcao, subfuncao, descricao_subfuncao, descricao,
+          nome_autor, codigo_autor, funcao, descricao_funcao, subfuncao, descricao_subfuncao,
+          descricao, localidade_gasto, esfera_destino_oficial,
           valor_dotacao, valor_empenhado, valor_liquidado, valor_pago,
+          valor_resto_inscrito, valor_resto_cancelado, valor_resto_pago, valor_pago_total,
           orgao_orcamentario, municipio, uf, situacao, payload)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
        ON CONFLICT (codigo_emenda) DO UPDATE SET
-         casa             = EXCLUDED.casa,
-         mandate_cycle    = EXCLUDED.mandate_cycle,
-         numero_emenda    = EXCLUDED.numero_emenda,
-         valor_dotacao    = EXCLUDED.valor_dotacao,
-         valor_empenhado  = EXCLUDED.valor_empenhado,
-         valor_liquidado  = EXCLUDED.valor_liquidado,
-         valor_pago       = EXCLUDED.valor_pago,
-         situacao         = EXCLUDED.situacao,
-         payload          = EXCLUDED.payload,
-         updated_at       = now()`,
+         casa                   = EXCLUDED.casa,
+         mandate_cycle          = EXCLUDED.mandate_cycle,
+         numero_emenda          = COALESCE(EXCLUDED.numero_emenda, emendas_orcamentarias.numero_emenda),
+         tipo_emenda            = COALESCE(EXCLUDED.tipo_emenda, emendas_orcamentarias.tipo_emenda),
+         nome_autor             = COALESCE(EXCLUDED.nome_autor, emendas_orcamentarias.nome_autor),
+         codigo_autor           = COALESCE(EXCLUDED.codigo_autor, emendas_orcamentarias.codigo_autor),
+         funcao                 = COALESCE(EXCLUDED.funcao, emendas_orcamentarias.funcao),
+         descricao_funcao       = COALESCE(EXCLUDED.descricao_funcao, emendas_orcamentarias.descricao_funcao),
+         subfuncao              = COALESCE(EXCLUDED.subfuncao, emendas_orcamentarias.subfuncao),
+         descricao_subfuncao    = COALESCE(EXCLUDED.descricao_subfuncao, emendas_orcamentarias.descricao_subfuncao),
+         descricao              = COALESCE(emendas_orcamentarias.descricao, EXCLUDED.descricao),
+         localidade_gasto       = COALESCE(EXCLUDED.localidade_gasto, emendas_orcamentarias.localidade_gasto),
+         esfera_destino_oficial = COALESCE(EXCLUDED.esfera_destino_oficial, emendas_orcamentarias.esfera_destino_oficial),
+         valor_dotacao          = GREATEST(COALESCE(EXCLUDED.valor_dotacao, 0), COALESCE(emendas_orcamentarias.valor_dotacao, 0)),
+         valor_empenhado        = EXCLUDED.valor_empenhado,
+         valor_liquidado        = EXCLUDED.valor_liquidado,
+         valor_pago             = EXCLUDED.valor_pago,
+         valor_resto_inscrito   = EXCLUDED.valor_resto_inscrito,
+         valor_resto_cancelado  = EXCLUDED.valor_resto_cancelado,
+         valor_resto_pago       = EXCLUDED.valor_resto_pago,
+         valor_pago_total       = EXCLUDED.valor_pago_total,
+         orgao_orcamentario     = COALESCE(EXCLUDED.orgao_orcamentario, emendas_orcamentarias.orgao_orcamentario),
+         municipio              = COALESCE(EXCLUDED.municipio, emendas_orcamentarias.municipio),
+         uf                     = COALESCE(EXCLUDED.uf, emendas_orcamentarias.uf),
+         situacao               = COALESCE(EXCLUDED.situacao, emendas_orcamentarias.situacao),
+         payload                = EXCLUDED.payload,
+         updated_at             = now()`,
       [
         e.ano,
         e.casa ?? inferred.casa,
@@ -76,20 +168,28 @@ export class EmendasOrcRepository {
         e.codigo_emenda,
         e.numero_emenda ?? null,
         e.tipo_emenda ?? null,
+        e.nome_autor ?? null,
+        e.codigo_autor ?? null,
         e.funcao ?? null,
         e.descricao_funcao ?? null,
         e.subfuncao ?? null,
         e.descricao_subfuncao ?? null,
         e.descricao ?? null,
+        e.localidade_gasto ?? null,
+        e.esfera_destino_oficial ?? 'indefinido',
         e.valor_dotacao ?? null,
         e.valor_empenhado ?? null,
         e.valor_liquidado ?? null,
         e.valor_pago ?? null,
+        e.valor_resto_inscrito ?? 0,
+        e.valor_resto_cancelado ?? 0,
+        e.valor_resto_pago ?? 0,
+        pagoTotal,
         e.orgao_orcamentario ?? null,
         e.municipio ?? null,
         e.uf ?? null,
         e.situacao ?? null,
-        e.payload ?? null,
+        e.payload ? JSON.stringify(e.payload) : null,
       ],
     );
   }
@@ -112,71 +212,12 @@ export class EmendasOrcRepository {
       }
 
       const chunk = [...dedupedByCode.values(), ...withoutCode];
-      if (!chunk.length) continue;
-
-      const valuesSql: string[] = [];
-      const params: any[] = [];
-      let p = 1;
-
       for (const e of chunk) {
-        const inferred = inferMandateCycle(e.ano);
-        valuesSql.push(
-          `($${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++})`,
-        );
-        params.push(
-          e.ano,
-          e.casa ?? inferred.casa,
-          e.mandate_cycle ?? inferred.cycle,
-          e.codigo_emenda,
-          e.numero_emenda ?? null,
-          e.tipo_emenda ?? null,
-          e.funcao ?? null,
-          e.descricao_funcao ?? null,
-          e.subfuncao ?? null,
-          e.descricao_subfuncao ?? null,
-          e.descricao ?? null,
-          e.valor_dotacao ?? null,
-          e.valor_empenhado ?? null,
-          e.valor_liquidado ?? null,
-          e.valor_pago ?? null,
-          e.orgao_orcamentario ?? null,
-          e.municipio ?? null,
-          e.uf ?? null,
-          e.situacao ?? null,
-          e.payload ? JSON.stringify(e.payload) : null,
-        );
-      }
-
-      try {
-        await this.pool.query(
-          `INSERT INTO emendas_orcamentarias
-             (ano, casa, mandate_cycle, codigo_emenda, numero_emenda, tipo_emenda,
-              funcao, descricao_funcao, subfuncao, descricao_subfuncao, descricao,
-              valor_dotacao, valor_empenhado, valor_liquidado, valor_pago,
-              orgao_orcamentario, municipio, uf, situacao, payload)
-           VALUES ${valuesSql.join(', ')}
-           ON CONFLICT (codigo_emenda) DO UPDATE SET
-             casa             = EXCLUDED.casa,
-             mandate_cycle    = EXCLUDED.mandate_cycle,
-             numero_emenda    = EXCLUDED.numero_emenda,
-             valor_dotacao    = EXCLUDED.valor_dotacao,
-             valor_empenhado  = EXCLUDED.valor_empenhado,
-             valor_liquidado  = EXCLUDED.valor_liquidado,
-             valor_pago       = EXCLUDED.valor_pago,
-             situacao         = EXCLUDED.situacao,
-             payload          = EXCLUDED.payload,
-             updated_at       = now()`,
-          params,
-        );
-        upserted += chunk.length;
-      } catch {
-        for (const e of chunk) {
-          try {
-            await this.upsert(e);
-            upserted++;
-          } catch {
-            errors++;
-          }
+        try {
+          await this.upsert(e);
+          upserted++;
+        } catch {
+          errors++;
         }
       }
     }
@@ -184,18 +225,145 @@ export class EmendasOrcRepository {
     return { upserted, errors };
   }
 
+  async listCandidatesForDocumentSync(limit = 60): Promise<Array<{ id: number; codigo_emenda: string; ano: number }>> {
+    const currentYear = new Date().getFullYear();
+    const { rows } = await this.pool.query(
+      `SELECT id, codigo_emenda, ano
+         FROM emendas_orcamentarias
+        WHERE codigo_emenda IS NOT NULL
+          AND btrim(codigo_emenda) <> ''
+          AND source_origin = 'portal_transparencia'
+          AND (
+            docs_synced_at IS NULL
+            OR (ano >= $1 AND docs_synced_at < now() - INTERVAL '7 days')
+          )
+        ORDER BY docs_synced_at ASC NULLS FIRST, ano DESC
+        LIMIT $2`,
+      [currentYear - 1, limit],
+    );
+    return rows;
+  }
+
+  async saveEmendaDocumentos(
+    emendaId: number,
+    codigoEmenda: string,
+    docs: EmendaDocumentoUpsertItem[],
+  ): Promise<void> {
+    for (const d of docs) {
+      await this.pool.query(
+        `INSERT INTO emenda_documentos
+           (emenda_id, codigo_emenda, codigo_documento, fase, especie_tipo, data_documento,
+            valor, cnpj_favorecido, nome_favorecido, tipo_favorecido,
+            orgao_superior, unidade_gestora, acao_orcamentaria, observacao, payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+         ON CONFLICT (emenda_id, codigo_documento, fase) DO UPDATE SET
+           valor             = COALESCE(EXCLUDED.valor, emenda_documentos.valor),
+           cnpj_favorecido   = COALESCE(EXCLUDED.cnpj_favorecido, emenda_documentos.cnpj_favorecido),
+           nome_favorecido   = COALESCE(EXCLUDED.nome_favorecido, emenda_documentos.nome_favorecido),
+           tipo_favorecido   = EXCLUDED.tipo_favorecido,
+           orgao_superior    = COALESCE(EXCLUDED.orgao_superior, emenda_documentos.orgao_superior),
+           unidade_gestora   = COALESCE(EXCLUDED.unidade_gestora, emenda_documentos.unidade_gestora),
+           acao_orcamentaria = COALESCE(EXCLUDED.acao_orcamentaria, emenda_documentos.acao_orcamentaria),
+           observacao        = COALESCE(EXCLUDED.observacao, emenda_documentos.observacao),
+           payload           = EXCLUDED.payload`,
+        [
+          emendaId,
+          codigoEmenda,
+          d.codigo_documento,
+          d.fase,
+          d.especie_tipo ?? null,
+          d.data_documento ?? null,
+          d.valor ?? null,
+          d.cnpj_favorecido ?? null,
+          d.nome_favorecido ?? null,
+          d.tipo_favorecido,
+          d.orgao_superior ?? null,
+          d.unidade_gestora ?? null,
+          d.acao_orcamentaria ?? null,
+          d.observacao ?? null,
+          d.payload ? JSON.stringify(d.payload) : '{}',
+        ],
+      );
+    }
+
+    const bestDoc =
+      docs.find((x) => x.fase === 'pagamento' && x.nome_favorecido) ??
+      docs.find((x) => x.fase === 'empenho' && x.nome_favorecido) ??
+      docs.find((x) => x.nome_favorecido);
+
+    const bestOrgao = docs.find((x) => x.orgao_superior)?.orgao_superior ?? null;
+    const bestUg = docs.find((x) => x.unidade_gestora)?.unidade_gestora ?? null;
+    const bestAcao = docs.find((x) => x.acao_orcamentaria)?.acao_orcamentaria ?? null;
+    const bestObs =
+      docs.find((x) => x.fase === 'empenho' && x.observacao)?.observacao ??
+      docs.find((x) => x.observacao)?.observacao ??
+      null;
+
+    await this.pool.query(
+      `UPDATE emendas_orcamentarias
+          SET favorecido_principal_nome = COALESCE($2, favorecido_principal_nome),
+              favorecido_principal_cnpj = COALESCE($3, favorecido_principal_cnpj),
+              orgao_orcamentario        = COALESCE($4, orgao_orcamentario),
+              unidade_gestora           = COALESCE($5, unidade_gestora),
+              acao_orcamentaria         = COALESCE($6, acao_orcamentaria),
+              descricao                 = COALESCE(
+                                            NULLIF(btrim($7), ''),
+                                            NULLIF(btrim($6), ''),
+                                            descricao
+                                          ),
+              docs_synced_at            = now(),
+              updated_at                = now()
+        WHERE id = $1`,
+      [
+        emendaId,
+        bestDoc?.nome_favorecido ?? null,
+        bestDoc?.cnpj_favorecido ?? null,
+        bestOrgao,
+        bestUg,
+        bestAcao,
+        bestObs ? bestObs.slice(0, 600) : null,
+      ],
+    );
+
+    // Se o favorecido federal foi o Governo do Estado do Ceará (ex: SESA / SOP / SDA),
+    // pré-marca automaticamente rota_recurso = 'via_governo_estado' (sem sobrescrever ajustes manuais do gabinete!)
+    if (bestDoc?.tipo_favorecido === 'governo_estado') {
+      await this.pool.query(
+        `INSERT INTO emenda_tracking (emenda_id, codigo_emenda, autoria_vinculo, rota_recurso, orgao_estadual)
+         VALUES ($1, $2, 'individual_luizianne', 'via_governo_estado', $3)
+         ON CONFLICT (emenda_id) DO UPDATE SET
+           rota_recurso   = CASE WHEN emenda_tracking.rota_recurso = 'a_definir' THEN 'via_governo_estado' ELSE emenda_tracking.rota_recurso END,
+           orgao_estadual = COALESCE(emenda_tracking.orgao_estadual, EXCLUDED.orgao_estadual)`,
+        [emendaId, codigoEmenda, bestDoc.nome_favorecido],
+      );
+    }
+  }
+
   async list(filter: EmendasOrcFilter) {
     const where: string[] = [];
     const params: any[] = [];
     let i = 1;
 
-    if (filter.casa)          { where.push(`eo.casa = $${i++}`);                 params.push(filter.casa); }
-    if (filter.mandate_cycle) { where.push(`eo.mandate_cycle = $${i++}`);        params.push(filter.mandate_cycle); }
-    if (filter.ano)           { where.push(`eo.ano = $${i++}`);                  params.push(filter.ano); }
-    if (filter.tipo)          { where.push(`eo.tipo_emenda = $${i++}`);          params.push(filter.tipo); }
-    if (filter.uf)            { where.push(`UPPER(eo.uf) = UPPER($${i++})`);     params.push(filter.uf); }
+    if (filter.casa)          { where.push(`eo.casa = $${i++}`);             params.push(filter.casa); }
+    if (filter.mandate_cycle) { where.push(`eo.mandate_cycle = $${i++}`);    params.push(filter.mandate_cycle); }
+    if (filter.ano)           { where.push(`eo.ano = $${i++}`);              params.push(filter.ano); }
+    if (filter.tipo)          { where.push(`eo.tipo_emenda = $${i++}`);      params.push(filter.tipo); }
+    if (filter.uf)            { where.push(`UPPER(eo.uf) = UPPER($${i++})`); params.push(filter.uf); }
     if (filter.search) {
-      where.push(`(eo.descricao ILIKE $${i} OR eo.municipio ILIKE $${i} OR eo.orgao_orcamentario ILIKE $${i} OR et.real_municipality_name ILIKE $${i} OR s.name ILIKE $${i})`);
+      where.push(`(
+        eo.descricao ILIKE $${i}
+        OR eo.municipio ILIKE $${i}
+        OR eo.orgao_orcamentario ILIKE $${i}
+        OR eo.favorecido_principal_nome ILIKE $${i}
+        OR et.objeto_titulo ILIKE $${i}
+        OR et.real_municipality_name ILIKE $${i}
+        OR s.name ILIKE $${i}
+        OR EXISTS (
+          SELECT 1 FROM emenda_allocations ea
+           WHERE ea.emenda_id = eo.id
+             AND (ea.entidade_nome ILIKE $${i} OR ea.municipality_name ILIKE $${i})
+        )
+      )`);
       params.push(`%${filter.search}%`);
       i++;
     }
@@ -212,8 +380,13 @@ export class EmendasOrcRepository {
       this.pool.query(
         `SELECT eo.id, eo.ano, eo.casa, eo.mandate_cycle, eo.codigo_emenda, eo.numero_emenda, eo.tipo_emenda,
                 eo.funcao, eo.descricao_funcao, eo.subfuncao, eo.descricao_subfuncao, eo.descricao,
+                eo.localidade_gasto, eo.esfera_destino_oficial,
                 eo.valor_dotacao, eo.valor_empenhado, eo.valor_liquidado, eo.valor_pago,
-                eo.orgao_orcamentario, eo.municipio, eo.uf, eo.situacao,
+                eo.valor_resto_pago, eo.valor_pago_total,
+                eo.orgao_orcamentario, eo.acao_orcamentaria, eo.favorecido_principal_nome, eo.favorecido_principal_cnpj,
+                eo.municipio, eo.uf, eo.situacao,
+                et.autoria_vinculo, et.valor_cota_luizianne, et.objeto_titulo, et.objeto_detalhado,
+                et.rota_recurso, et.orgao_estadual, et.instrumento_estadual,
                 et.stakeholder_id, s.name AS stakeholder_name, s.type AS stakeholder_type,
                 et.real_municipality_id, et.real_municipality_name,
                 et.sector, et.modalidade, et.execution_stage,
@@ -222,7 +395,7 @@ export class EmendasOrcRepository {
          LEFT JOIN emenda_tracking et ON et.emenda_id = eo.id
          LEFT JOIN stakeholders s ON s.id = et.stakeholder_id
          ${whereSql}
-         ORDER BY eo.ano DESC, eo.valor_dotacao DESC NULLS LAST
+         ORDER BY eo.ano DESC, COALESCE(et.valor_cota_luizianne, eo.valor_dotacao) DESC NULLS LAST
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
         params,
       ),
@@ -250,30 +423,32 @@ export class EmendasOrcRepository {
   async stats() {
     const { rows } = await this.pool.query(`
       SELECT
-        COUNT(*)::int                                              AS total,
-        COUNT(DISTINCT ano)::int                                   AS anos,
-        COUNT(DISTINCT uf)::int                                    AS estados,
-        COUNT(DISTINCT municipio)::int                             AS municipios,
-        COALESCE(SUM(valor_dotacao),0)::numeric                   AS total_dotacao,
-        COALESCE(SUM(valor_empenhado),0)::numeric                 AS total_empenhado,
-        COALESCE(SUM(valor_pago),0)::numeric                      AS total_pago,
-        COUNT(*) FILTER (WHERE tipo_emenda ILIKE '%Individual%')::int  AS individual,
-        COUNT(*) FILTER (WHERE tipo_emenda ILIKE '%Bancada%')::int     AS bancada
-      FROM emendas_orcamentarias
+        COUNT(*)::int                                                    AS total,
+        COUNT(DISTINCT ano)::int                                         AS anos,
+        COUNT(DISTINCT uf)::int                                          AS estados,
+        COUNT(DISTINCT municipio)::int                                   AS municipios,
+        COALESCE(SUM(COALESCE(et.valor_cota_luizianne, eo.valor_dotacao)),0)::numeric AS total_dotacao,
+        COALESCE(SUM(eo.valor_empenhado),0)::numeric                     AS total_empenhado,
+        COALESCE(SUM(COALESCE(eo.valor_pago_total, eo.valor_pago)),0)::numeric AS total_pago,
+        COUNT(*) FILTER (WHERE eo.tipo_emenda ILIKE '%Individual%')::int AS individual,
+        COUNT(*) FILTER (WHERE eo.tipo_emenda ILIKE '%Bancada%')::int    AS bancada
+      FROM emendas_orcamentarias eo
+      LEFT JOIN emenda_tracking et ON et.emenda_id = eo.id
     `);
     return rows[0] ?? null;
   }
 
   async byYear() {
     const { rows } = await this.pool.query(`
-      SELECT ano,
-             COUNT(*)::int              AS total,
-             SUM(valor_dotacao)::numeric  AS dotacao,
-             SUM(valor_empenhado)::numeric AS empenhado,
-             SUM(valor_pago)::numeric    AS pago
-        FROM emendas_orcamentarias
-       GROUP BY ano
-       ORDER BY ano DESC
+      SELECT eo.ano,
+             COUNT(*)::int                                                    AS total,
+             SUM(COALESCE(et.valor_cota_luizianne, eo.valor_dotacao))::numeric AS dotacao,
+             SUM(eo.valor_empenhado)::numeric                                 AS empenhado,
+             SUM(COALESCE(eo.valor_pago_total, eo.valor_pago))::numeric       AS pago
+        FROM emendas_orcamentarias eo
+        LEFT JOIN emenda_tracking et ON et.emenda_id = eo.id
+       GROUP BY eo.ano
+       ORDER BY eo.ano DESC
     `);
     return rows;
   }
@@ -282,7 +457,7 @@ export class EmendasOrcRepository {
     const { rows } = await this.pool.query(`
       SELECT descricao_funcao AS funcao,
              COUNT(*)::int    AS total,
-             SUM(valor_pago)::numeric AS pago
+             SUM(COALESCE(valor_pago_total, valor_pago))::numeric AS pago
         FROM emendas_orcamentarias
        WHERE descricao_funcao IS NOT NULL
        GROUP BY descricao_funcao
@@ -296,7 +471,7 @@ export class EmendasOrcRepository {
     const { rows } = await this.pool.query(`
       SELECT uf,
              COUNT(*)::int    AS total,
-             SUM(valor_pago)::numeric AS pago
+             SUM(COALESCE(valor_pago_total, valor_pago))::numeric AS pago
         FROM emendas_orcamentarias
        WHERE uf IS NOT NULL
        GROUP BY uf

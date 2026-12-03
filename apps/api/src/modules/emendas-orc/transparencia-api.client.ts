@@ -3,10 +3,14 @@ import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 
 export interface TransparenciaEmenda {
   codigoEmenda?: string;
+  numeroEmenda?: string;
   localizador?: string;
   ano?: number;
+  codigoAutor?: string;
   nomeAutor?: string;
   tipoEmenda?: string;
+  funcao?: string;
+  subfuncao?: string;
   codigoFuncao?: string;
   descricaoFuncao?: string;
   codigoSubfuncao?: string;
@@ -18,13 +22,39 @@ export interface TransparenciaEmenda {
   nomeOrgaoSuperior?: string;
   nomeOrgao?: string;
   descricao?: string;
-  valorDotacaoAtualizada?: number;
-  valorEmpenhado?: number;
-  valorLiquidado?: number;
-  valorPago?: number;
+  valorDotacaoAtualizada?: number | string;
+  valorEmpenhado?: number | string;
+  valorLiquidado?: number | string;
+  valorPago?: number | string;
+  valorRestoInscrito?: number | string;
+  valorRestoCancelado?: number | string;
+  valorRestoPago?: number | string;
+  localidadeDoGasto?: string;
   localidadeGasto?: string;
   nomeMunicipio?: string;
   siglaUf?: string;
+}
+
+export interface TransparenciaEmendaDocumento {
+  id?: number | string;
+  data?: string;
+  fase?: string;
+  codigoDocumento?: string;
+  codigoDocumentoResumido?: string;
+  especieTipo?: string;
+  tipoEmenda?: string;
+  valor?: number | string;
+  valorDocumento?: number | string;
+  codigoFavorecido?: string;
+  nomeFavorecido?: string;
+  ufFavorecido?: string;
+  nomeOrgaoSuperior?: string;
+  orgaoSuperior?: string;
+  nomeUnidadeGestora?: string;
+  ug?: string;
+  nomeAcao?: string;
+  acao?: string;
+  observacao?: string;
 }
 
 // FIX B3: Domínios permitidos para APIs de dados governamentais
@@ -188,5 +218,34 @@ export class TransparenciaApiClient {
       if (!anyStrategyHadFullPage) break;
       page++;
     }
+  }
+
+  /**
+   * Nível 2 oficial: busca os documentos de execução (Empenho, Liquidação, Pagamento)
+   * que revelam o CNPJ/Nome do favorecido real, o Ministério/UG e a ação/observação.
+   */
+  async listDocumentosEmenda(codigoEmenda: string): Promise<TransparenciaEmendaDocumento[]> {
+    if (!this.http || !codigoEmenda) return [];
+    const safeCode = encodeURIComponent(codigoEmenda.trim());
+    const all: TransparenciaEmendaDocumento[] = [];
+
+    for (let page = 1; page <= 15; page++) {
+      try {
+        const { data } = await this.http.get(`/emendas/documentos/${safeCode}`, {
+          params: { pagina: page },
+        });
+        const items = Array.isArray(data) ? (data as TransparenciaEmendaDocumento[]) : [];
+        if (items.length === 0) break;
+        all.push(...items);
+        if (items.length < 15) break;
+      } catch (e: any) {
+        this.logger.debug(
+          `listDocumentosEmenda(${codigoEmenda} p${page}) skipped: ${e?.response?.status ?? ''} ${e.message}`,
+        );
+        break;
+      }
+    }
+
+    return all;
   }
 }

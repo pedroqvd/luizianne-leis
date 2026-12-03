@@ -170,15 +170,23 @@ export class GabineteService {
            LIMIT 8
         `),
         this.pool.query(`
-          SELECT et.id, et.emenda_id, eo.ano, eo.codigo_emenda, eo.valor_dotacao, eo.valor_pago,
-                 et.execution_stage, et.bottleneck_reason,
+          SELECT et.id, et.emenda_id, eo.ano, eo.codigo_emenda,
+                 COALESCE(et.valor_cota_luizianne, eo.valor_dotacao) AS valor_dotacao,
+                 COALESCE(eo.valor_pago_total, eo.valor_pago) AS valor_pago,
+                 et.execution_stage,
+                 COALESCE(et.bottleneck_reason, CASE WHEN et.execution_stage = 'no_estado_aguardando_repasse' THEN 'Recurso no Governo do Estado aguardando repasse ao município/entidade' ELSE NULL END) AS bottleneck_reason,
                  COALESCE(et.real_municipality_name, eo.municipio) AS municipio_name,
                  s.name AS stakeholder_name
             FROM emenda_tracking et
             JOIN emendas_orcamentarias eo ON eo.id = et.emenda_id
             LEFT JOIN stakeholders s ON s.id = et.stakeholder_id
-           WHERE et.execution_stage = 'travado_pendencia'
-           ORDER BY eo.valor_dotacao DESC NULLS LAST
+           WHERE et.execution_stage IN ('travado_pendencia', 'no_estado_aguardando_repasse')
+              OR EXISTS (
+                SELECT 1 FROM emenda_allocations ea
+                 WHERE ea.emenda_id = eo.id
+                   AND (ea.execution_stage IN ('travado_pendencia', 'no_estado_aguardando_repasse') OR ea.tipo_destinacao = 'ficou_governo_estado_pendente')
+              )
+           ORDER BY COALESCE(et.valor_cota_luizianne, eo.valor_dotacao) DESC NULLS LAST
            LIMIT 6
         `),
         this.pool.query(`
@@ -438,14 +446,33 @@ export class GabineteService {
         [municipality.id],
       ),
       this.pool.query(
-        `SELECT eo.*, et.stakeholder_id, s.name AS stakeholder_name, s.type AS stakeholder_type,
-                et.execution_stage, et.bottleneck_reason, et.delivery_description, et.delivered_at
+        `SELECT eo.id, eo.ano, eo.casa, eo.codigo_emenda, eo.numero_emenda, eo.tipo_emenda,
+                COALESCE(ea.objeto_especifico, et.objeto_titulo, eo.descricao) AS descricao,
+                COALESCE(ea.valor_indicado, et.valor_cota_luizianne, eo.valor_dotacao) AS valor_dotacao,
+                COALESCE(ea.valor_empenhado, eo.valor_empenhado) AS valor_empenhado,
+                COALESCE(ea.valor_repassado_pago, eo.valor_pago_total, eo.valor_pago) AS valor_pago,
+                COALESCE(ea.stakeholder_id, et.stakeholder_id) AS stakeholder_id,
+                COALESCE(sa.name, ea.entidade_nome, s.name) AS stakeholder_name,
+                COALESCE(sa.type, CASE WHEN ea.entidade_tipo IN ('prefeitura', 'fundo_municipal') THEN 'prefeitura' WHEN ea.id IS NOT NULL THEN 'instituicao_publica' ELSE s.type END) AS stakeholder_type,
+                COALESCE(ea.execution_stage, et.execution_stage) AS execution_stage,
+                COALESCE(ea.bottleneck_reason, et.bottleneck_reason) AS bottleneck_reason,
+                COALESCE(ea.delivery_description, et.delivery_description) AS delivery_description,
+                COALESCE(ea.delivered_at, et.delivered_at) AS delivered_at,
+                et.rota_recurso,
+                et.autoria_vinculo,
+                et.orgao_estadual,
+                ea.tipo_destinacao
            FROM emendas_orcamentarias eo
            LEFT JOIN emenda_tracking et ON et.emenda_id = eo.id
            LEFT JOIN stakeholders s ON s.id = et.stakeholder_id
-          WHERE et.real_municipality_id = $1
-             OR LOWER(COALESCE(eo.municipio, '')) = LOWER($2)
-          ORDER BY eo.ano DESC, eo.valor_dotacao DESC NULLS LAST`,
+           LEFT JOIN emenda_allocations ea ON ea.emenda_id = eo.id AND ea.municipality_id = $1
+           LEFT JOIN stakeholders sa ON sa.id = ea.stakeholder_id
+          WHERE ea.municipality_id = $1
+             OR (
+               NOT EXISTS (SELECT 1 FROM emenda_allocations x WHERE x.emenda_id = eo.id)
+               AND (et.real_municipality_id = $1 OR LOWER(COALESCE(eo.municipio, '')) = LOWER($2))
+             )
+          ORDER BY eo.ano DESC, COALESCE(ea.valor_indicado, et.valor_cota_luizianne, eo.valor_dotacao) DESC NULLS LAST`,
         [municipality.id, municipality.name],
       ),
     ]);
