@@ -42,7 +42,9 @@ jobs:
         run: npm ci --prefer-offline
 
       - name: Security scan (secrets & Dockerfile hardening via Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        # Fixado por SHA (v0.36.0): as tags sem prefixo "v" (ex.: 0.28.0) foram removidas
+        # do repositório upstream e quebravam o "Set up job" do CI.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
