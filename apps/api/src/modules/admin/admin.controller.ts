@@ -125,12 +125,11 @@ export class AdminController implements OnApplicationBootstrap {
 
     if ((st.props_cnt ?? 0) > 0 && (st.mv_cnt ?? 0) === 0 && this.canTrigger('mv_refresh', 2 * 60_000)) {
       triggered.push('materialized_views');
-      Promise.all([
-        this.pool.query('REFRESH MATERIALIZED VIEW v_deputy_productivity').catch(() => undefined),
-        this.pool.query('REFRESH MATERIALIZED VIEW v_proposition_approval').catch(() => undefined),
-        this.pool.query('REFRESH MATERIALIZED VIEW v_coauthorship_edges').catch(() => undefined),
-        this.pool.query('REFRESH MATERIALIZED VIEW v_categories_breakdown').catch(() => undefined),
-      ]).catch(() => undefined);
+      for (const mv of ['v_deputy_productivity', 'v_proposition_approval', 'v_coauthorship_edges', 'v_categories_breakdown']) {
+        this.pool.query(`REFRESH MATERIALIZED VIEW ${mv}`).catch((e: Error) =>
+          this.logger.warn(`[AutoSync] REFRESH ${mv} failed: ${e.message}`),
+        );
+      }
     }
 
     // 1. Senado Federal (a cada 2h ou se vazio)

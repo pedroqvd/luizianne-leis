@@ -79,24 +79,6 @@ export class EmailService {
 </div>`;
   }
 
-  editalAlertHtml(e: { titulo: string; orgao: string; daysLeft: number; url?: string; valor?: string }) {
-    const urgency = e.daysLeft <= 3 ? '🔴' : e.daysLeft <= 7 ? '🟡' : '🟢';
-    const url = safeUrl(e.url);
-    return `
-<div style="font-family:sans-serif;max-width:600px;margin:0 auto">
-  <div style="background:#0f172a;padding:24px 32px;border-radius:12px 12px 0 0">
-    <span style="color:#fff;font-size:20px;font-weight:700">Luizianne Lins · Monitor de Editais</span>
-  </div>
-  <div style="background:#fff;border:1px solid #e2e8f0;padding:32px;border-radius:0 0 12px 12px">
-    <h2 style="color:#0f172a;margin:0 0 8px">${urgency} Edital encerrando em ${escapeHtml(e.daysLeft)} dia(s)</h2>
-    <p style="color:#334155;font-weight:600;margin:0 0 4px">${escapeHtml(e.titulo)}</p>
-    <p style="color:#64748b;margin:0 0 16px">${escapeHtml(e.orgao)}</p>
-    ${e.valor ? `<p style="color:#059669;font-weight:700;margin:0 0 16px">Valor: ${escapeHtml(e.valor)}</p>` : ''}
-    ${url ? `<a href="${url}" style="background:#dc2626;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600">Ver no PNCP →</a>` : ''}
-  </div>
-</div>`;
-  }
-
   editalDigestHtml(items: Array<{ titulo: string; orgao: string; daysLeft: number; url?: string; valor?: string; matchedMayors?: number }>) {
     const rows = items.map((e) => {
       const urgency = e.daysLeft <= 3 ? '🔴' : e.daysLeft <= 7 ? '🟡' : '🟢';

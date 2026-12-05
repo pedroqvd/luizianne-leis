@@ -39,7 +39,7 @@ export class DemandsReminderService {
       const { rows: pending } = await this.pool.query(`
         SELECT id, title, status, priority, due_date
         FROM demands
-        WHERE status NOT IN ('resolvido', 'arquivado')
+        WHERE status NOT IN ('atendida', 'resolvido', 'arquivada', 'arquivado')
         ORDER BY
           CASE priority WHEN 'urgente' THEN 1 WHEN 'alta' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END,
           due_date ASC NULLS LAST
