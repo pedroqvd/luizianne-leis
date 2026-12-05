@@ -68,6 +68,24 @@ jobs:
       - name: Build API
         run: npm run build --workspace=@luizianne/api
 
+      # Sobe a API compilada de verdade (mesmo comando do container no Render) e espera /health.
+      # Pega erros que só aparecem em runtime, como injeção de dependência do Nest quebrada,
+      # que o tsc e o nest build não detectam.
+      - name: Smoke boot API (DI + /health)
+        env:
+          PORT: '8000'
+        run: |
+          node apps/api/dist/main.js > /tmp/api-boot.log 2>&1 &
+          API_PID=$!
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost:8000/health > /dev/null; then
+              echo "API respondeu /health após ~$((i*2))s"; kill $API_PID; exit 0
+            fi
+            if ! kill -0 $API_PID 2>/dev/null; then echo "API morreu no boot:"; cat /tmp/api-boot.log; exit 1; fi
+            sleep 2
+          done
+          echo "API não respondeu /health em 90s:"; cat /tmp/api-boot.log; kill $API_PID; exit 1
+
       - name: Run API unit tests
         run: npm run test --workspace=@luizianne/api
 

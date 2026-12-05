@@ -1,4 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+
+/** Token opcional para sobrescrever as opções do client via DI (não provido por padrão). */
+export const TRANSFEREGOV_CLIENT_OPTIONS = 'TRANSFEREGOV_CLIENT_OPTIONS';
 
 /**
  * Cliente GRATUITO (sem chave) das APIs de dados abertos do Transferegov.br.
@@ -84,7 +87,12 @@ export class TransferegovApiClient {
   /** Sem chave: sempre disponível (desligável com TRANSFEREGOV_DISABLED=true). */
   readonly available: boolean;
 
-  constructor(opts: TransferegovClientOptions = {}) {
+  // @Optional + token: no container do Nest nada é provido e `opts` chega undefined (usa o default);
+  // nos testes passamos as opções via `new`. Sem isso o Nest tentava injetar `Object` e o boot quebrava.
+  constructor(
+    @Optional() @Inject(TRANSFEREGOV_CLIENT_OPTIONS) opts: TransferegovClientOptions = {},
+  ) {
+    opts = opts ?? {};
     this.baseUrl = (opts.baseUrl
       ?? process.env.TRANSFEREGOV_API_BASE_URL
       ?? 'https://api-publica.transferegov.gestao.gov.br').replace(/\/+$/, '');
