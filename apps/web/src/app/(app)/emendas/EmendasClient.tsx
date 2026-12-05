@@ -29,7 +29,23 @@ import {
   FileText,
   ArrowRight,
   CheckCircle2,
+  ShieldAlert,
+  Scale,
+  Map as MapIcon,
+  FileSpreadsheet,
 } from 'lucide-react';
+import { RadarAntiPerdaPanel } from './components/RadarAntiPerdaPanel';
+import { PonteEstadoPanel } from './components/PonteEstadoPanel';
+import { LoaPlanejadorPanel } from './components/LoaPlanejadorPanel';
+import { EquilibrioTerritorialPanel } from './components/EquilibrioTerritorialPanel';
+import { ExtratoPdfButton } from './components/ExtratoPdfButton';
+import { ImportPlanilhaModal } from './components/ImportPlanilhaModal';
+import {
+  EmendaChecklistImpedimentos,
+  EmendaParcelasEstado,
+  EmendaSaudeCampos,
+  EmendaTimelineTrail,
+} from './components/EmendaDossieExtras';
 
 interface AllocationRow {
   id?: number;
@@ -303,8 +319,15 @@ export function EmendasClient({
   const [rows, setRows] = useState<EmendaRow[]>(initialRows);
   const [stakeholders, setStakeholders] = useState<StakeholderItem[]>(initialStakeholders);
 
-  const [activeView, setActiveView] = useState<'emendas' | 'estado' | 'entidades' | 'municipios'>(
-    initialView === 'estado' || initialView === 'entidades' || initialView === 'municipios'
+  const [activeView, setActiveView] = useState<
+    'emendas' | 'estado' | 'entidades' | 'municipios' | 'radar' | 'loa' | 'equilibrio'
+  >(
+    initialView === 'estado' ||
+      initialView === 'entidades' ||
+      initialView === 'municipios' ||
+      initialView === 'radar' ||
+      initialView === 'loa' ||
+      initialView === 'equilibrio'
       ? initialView
       : 'emendas',
   );
@@ -322,6 +345,7 @@ export function EmendasClient({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
+  const [showImportXlsx, setShowImportXlsx] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const munByIbge = useMemo(() => {
@@ -490,6 +514,7 @@ export function EmendasClient({
         key: string;
         nome: string;
         cnpj: string | null;
+        stakeholderId: number | null;
         tipoLabel: string;
         municipio: string;
         emendasIds: Set<number>;
@@ -516,6 +541,7 @@ export function EmendasClient({
             key,
             nome,
             cnpj,
+            stakeholderId: stk?.id ?? null,
             tipoLabel: tipoOpt?.label ?? (stk?.type === 'prefeitura' ? 'Prefeitura Municipal' : 'Instituição / Entidade'),
             municipio: a.municipality_name || (a.municipality_ibge ? munByIbge.get(a.municipality_ibge) ?? '—' : 'Âmbito Estadual'),
             emendasIds: new Set<number>(),
@@ -546,6 +572,7 @@ export function EmendasClient({
           key,
           nome,
           cnpj,
+          stakeholderId: stk?.id ?? null,
           tipoLabel:
             stk?.type === 'prefeitura'
               ? 'Prefeitura Municipal'
@@ -882,6 +909,13 @@ export function EmendasClient({
           </label>
           <button
             type="button"
+            onClick={() => setShowImportXlsx(true)}
+            className="btn-secondary text-xs py-2 px-3"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" /> Importar .XLSX
+          </button>
+          <button
+            type="button"
             onClick={exportCompleteCsv}
             className="btn-secondary text-xs py-2 px-3"
           >
@@ -1014,8 +1048,43 @@ export function EmendasClient({
               </span>
             </button>
           ))}
+          {(
+            [
+              ['radar', 'Radar Anti-Perda', ShieldAlert],
+              ['loa', 'Planejador LOA', Scale],
+              ['equilibrio', 'Equilíbrio Territorial', MapIcon],
+            ] as const
+          ).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveView(key)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                activeView === key
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* Visões sob demanda (Etapas M2, M4 e E2): carregam dados só ao abrir a aba */}
+      {activeView === 'radar' && (
+        <RadarAntiPerdaPanel onOpenEmenda={(id) => setSelectedId(id)} />
+      )}
+      {activeView === 'loa' && <LoaPlanejadorPanel />}
+      {activeView === 'equilibrio' && (
+        <EquilibrioTerritorialPanel
+          onFilterMunicipio={(ibge) => {
+            setMunIbge(ibge);
+            setActiveView('emendas');
+          }}
+        />
+      )}
 
       {/* Barra de Filtros */}
       <div className="card-surface p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
@@ -1337,6 +1406,7 @@ export function EmendasClient({
          ======================================================================== */}
       {activeView === 'estado' && (
         <div className="space-y-3">
+          <PonteEstadoPanel onOpenEmenda={(id) => setSelectedId(id)} />
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="stat-card py-3">
               <p className="section-label">Destinado pela Luizianne via Estado</p>
@@ -1499,6 +1569,7 @@ export function EmendasClient({
                   <th className="text-right">Total Destinado</th>
                   <th className="text-right">Pago / Recebido</th>
                   <th className="text-center">Entregas</th>
+                  <th className="text-right">Extrato</th>
                 </tr>
               </thead>
               <tbody>
@@ -1534,6 +1605,13 @@ export function EmendasClient({
                       {formatCompactBRL(ent.pago)}
                     </td>
                     <td className="text-center tabular">{ent.entregues}</td>
+                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {ent.stakeholderId ? (
+                        <ExtratoPdfButton tipo="entidade" id={String(ent.stakeholderId)} compact />
+                      ) : (
+                        <span className="text-[10px] text-slate-300" title="Vincule a entidade a um cadastro para gerar o extrato">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1558,12 +1636,13 @@ export function EmendasClient({
                   <th className="text-right">Pago Entidades (Bloco B)</th>
                   <th className="text-right">Vindo via Gov. Estado</th>
                   <th>Entidades Contempladas</th>
+                  <th className="text-right">Extrato</th>
                 </tr>
               </thead>
               <tbody>
                 {municipalitiesSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400">
+                    <td colSpan={8} className="py-10 text-center text-slate-400">
                       Vincule municípios às emendas para visualizar o consolidado territorial.
                     </td>
                   </tr>
@@ -1594,6 +1673,9 @@ export function EmendasClient({
                       </td>
                       <td className="max-w-[260px] truncate text-slate-500">
                         {Array.from(m.entidadesNomes).join(', ') || 'Prefeitura / Fundo Municipal'}
+                      </td>
+                      <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                        {m.ibge ? <ExtratoPdfButton tipo="municipio" id={m.ibge} compact /> : null}
                       </td>
                     </tr>
                   ))
@@ -1637,6 +1719,18 @@ export function EmendasClient({
                   : r,
               ),
             );
+          }}
+        />
+      )}
+
+      {/* Importação .xlsx com pré-visualização (Etapa M4) */}
+      {showImportXlsx && (
+        <ImportPlanilhaModal
+          onClose={() => setShowImportXlsx(false)}
+          onImported={(msg) => {
+            setShowImportXlsx(false);
+            setBannerMsg({ type: 'ok', text: msg });
+            window.location.reload();
           }}
         />
       )}
@@ -2312,6 +2406,32 @@ function TrackingDrawer({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* E4 — Trilha de 6 marcos */}
+        <EmendaTimelineTrail emendaId={row.id} />
+
+        {/* M2 — Radar Anti-Perda: checklist de impedimentos + cobrança */}
+        <EmendaChecklistImpedimentos
+          emendaId={row.id}
+          initialChecklist={t.impedimento_checklist ?? null}
+          initialPrazo={t.prazo_regularizacao ?? null}
+          initialObservacao={t.checklist_observacao ?? null}
+        />
+
+        {/* M3 — Parcelas do repasse estadual */}
+        {rota === 'via_governo_estado' && (
+          <EmendaParcelasEstado emendaId={row.id} valorEntrouEstado={livePagoUniao} />
+        )}
+
+        {/* E3 — Campos de Saúde */}
+        {(sector === 'saude' || allocations.some((a) => a.sector === 'saude')) && (
+          <EmendaSaudeCampos
+            emendaId={row.id}
+            initialSubclasse={t.saude_subclasse ?? null}
+            initialCnes={t.cnes ?? null}
+            initialPortaria={t.portaria_gm_ms ?? null}
+          />
+        )}
 
         {/* Documentos Oficiais da CGU (Notas de Empenho / Ordens Bancárias) */}
         {row.documentos && row.documentos.length > 0 && (

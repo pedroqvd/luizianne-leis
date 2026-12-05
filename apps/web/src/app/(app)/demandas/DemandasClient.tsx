@@ -9,6 +9,7 @@ import {
   uploadDemandAttachmentAction,
   type DemandaInput,
 } from '@/app/(app)/actions/demandas';
+import { aprovarDemandaParaEmenda } from '@/app/(app)/actions/emendas';
 import {
   DemandaModal,
   STATUSES,
@@ -257,6 +258,33 @@ export function DemandasClient({
   const [updateConfidential, setUpdateConfidential] = useState(false);
   const [updateAttachmentUrl, setUpdateAttachmentUrl] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [aprovandoEmenda, setAprovandoEmenda] = useState(false);
+  const [aprovarMsg, setAprovarMsg] = useState<{ id: number; type: 'ok' | 'err'; text: string } | null>(null);
+
+  async function handleAprovarParaEmenda(d: Demand) {
+    setAprovandoEmenda(true);
+    setAprovarMsg(null);
+    try {
+      const res = await aprovarDemandaParaEmenda(String(d.id));
+      if (!res.ok) {
+        setAprovarMsg({ id: d.id, type: 'err', text: res.error ?? 'Não foi possível aprovar a demanda para indicação.' });
+        return;
+      }
+      const emendaId = res.emendaId ? Number(res.emendaId) : null;
+      if (emendaId) {
+        setDemands((ds) => ds.map((x) => (x.id === d.id ? { ...x, emenda_id: emendaId } : x)));
+      }
+      setAprovarMsg({ id: d.id, type: 'ok', text: 'Pré-indicação de emenda criada. Acompanhe na aba Emendas.' });
+    } catch (err) {
+      setAprovarMsg({
+        id: d.id,
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Erro ao aprovar a demanda para indicação.',
+      });
+    } finally {
+      setAprovandoEmenda(false);
+    }
+  }
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const drawerDemand = drawerId != null ? (demands.find((x) => x.id === drawerId) ?? null) : null;
@@ -1059,6 +1087,29 @@ export function DemandasClient({
               >
                 <FileText className="w-3.5 h-3.5" /> Gerar Minuta de Ofício
               </button>
+              {drawerDemand.demand_type === 'pedido_emenda' &&
+                (drawerDemand.emenda_id ? (
+                  <Link
+                    href="/emendas"
+                    className="btn-secondary text-xs py-1.5 px-3 text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100"
+                  >
+                    <DollarSign className="w-3.5 h-3.5" /> Indicação de Emenda criada
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleAprovarParaEmenda(drawerDemand)}
+                    disabled={aprovandoEmenda}
+                    className="btn-secondary text-xs py-1.5 px-3 text-brand-700"
+                  >
+                    {aprovandoEmenda ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <DollarSign className="w-3.5 h-3.5" />
+                    )}
+                    Aprovar p/ Indicação de Emenda
+                  </button>
+                ))}
               <button
                 type="button"
                 onClick={() => openEdit(drawerDemand)}
@@ -1067,6 +1118,13 @@ export function DemandasClient({
                 <Pencil className="w-3.5 h-3.5" /> Editar Ficha
               </button>
             </div>
+            {aprovarMsg && aprovarMsg.id === drawerDemand.id && (
+              <p
+                className={`-mt-3 text-[11px] ${aprovarMsg.type === 'ok' ? 'text-emerald-700' : 'text-brand-700'}`}
+              >
+                {aprovarMsg.text}
+              </p>
+            )}
 
             {/* Resumo Solicitante & Origem */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
