@@ -25,7 +25,6 @@ export async function updateTabPermission(userId: string, tabSlug: string, enabl
   });
 
   revalidatePath('/configuracoes');
-  revalidatePath('/admin/equipe');
 }
 
 export async function setAllTabsForUser(userId: string, enabled: boolean) {
@@ -49,5 +48,4 @@ export async function setAllTabsForUser(userId: string, enabled: boolean) {
   });
 
   revalidatePath('/configuracoes');
-  revalidatePath('/admin/equipe');
 }

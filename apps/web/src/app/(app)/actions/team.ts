@@ -6,8 +6,6 @@ import { revalidatePath } from 'next/cache';
 
 function revalidateSettings() {
   revalidatePath('/configuracoes');
-  revalidatePath('/admin/equipe');
-  revalidatePath('/admin');
 }
 
 export async function inviteTeamMember(

@@ -437,7 +437,7 @@ export async function saveAuthority(input: AuthorityInput) {
   }
 
   await triggerMatchmakingRecompute({ authorityId: saved.id });
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
   return saved;
 }
@@ -469,7 +469,7 @@ export async function deleteAuthority(id: string) {
     resourceId: id,
   });
 
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
 }
 
@@ -567,7 +567,7 @@ export async function saveAuthorityDemand(input: AuthorityDemandInput) {
   }
 
   await triggerMatchmakingRecompute({ authorityId: input.authority_id });
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
   return saved;
 }
@@ -596,7 +596,7 @@ export async function updateAuthorityDemandStatus(id: string, status: string) {
     metadata: { status },
   });
 
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   return data;
 }
 
@@ -627,7 +627,7 @@ export async function deleteAuthorityDemand(id: string) {
     resourceId: id,
   });
 
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
 }
 
@@ -696,7 +696,7 @@ export async function upsertEditalTracking(input: EditalTrackingInput) {
     metadata: { tracking_status: input.tracking_status },
   });
 
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
   revalidatePath(`/editais/${input.edital_id}`);
   return row;
@@ -708,7 +708,7 @@ export async function recomputeEditalMatchesAction(options?: {
 }) {
   await requireTabAccess('editais', { isAction: true });
   const res = await triggerMatchmakingRecompute(options);
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   revalidatePath('/editais');
   if (options?.editalId) {
     revalidatePath(`/editais/${options.editalId}`);
@@ -796,6 +796,6 @@ export async function createStrategicEdital(input: StrategicEditalInput) {
 
   await triggerMatchmakingRecompute({ editalId: created.id });
   revalidatePath('/editais');
-  revalidatePath('/articulacao');
+  revalidatePath('/territorio');
   return created;
 }

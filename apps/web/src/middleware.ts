@@ -10,6 +10,18 @@ export async function middleware(request: NextRequest) {
     pathname === '/recepcao' ||
     pathname.startsWith('/auth/') ||
     pathname.startsWith('/api/cron/');
+  const isApiRoute = pathname.startsWith('/api/');
+
+  // Rotas /api/* não devem redirecionar para /login (o cliente receberia HTML 200):
+  // respondem 401 JSON; cada route handler ainda faz sua própria checagem de acesso.
+  const denyUnauthenticated = () => {
+    if (isApiRoute) {
+      return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    }
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = '/login';
+    return NextResponse.redirect(redirectUrl);
+  };
 
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
@@ -19,9 +31,7 @@ export async function middleware(request: NextRequest) {
 
   if (!url || !key) {
     if (!isPublic) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/login';
-      return NextResponse.redirect(redirectUrl);
+      return denyUnauthenticated();
     }
     return supabaseResponse;
   }
@@ -47,9 +57,7 @@ export async function middleware(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (!user && !isPublic) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/login';
-      return NextResponse.redirect(redirectUrl);
+      return denyUnauthenticated();
     }
 
     if (user) {
@@ -75,9 +83,7 @@ export async function middleware(request: NextRequest) {
     }
   } catch {
     if (!isPublic) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/login';
-      return NextResponse.redirect(redirectUrl);
+      return denyUnauthenticated();
     }
   }
 
