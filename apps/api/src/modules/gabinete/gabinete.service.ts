@@ -256,6 +256,7 @@ export class GabineteService {
         `),
         this.senado.summary(),
       ]);
+      const radarAntiPerda = await this.radarAntiPerdaResumo();
 
       const labelMap = new Map<string, string>(CABINET_SECTORS.map((c) => [c.slug, c.label]));
       const sectors = sectorRows.rows.map((r) => ({
@@ -270,10 +271,61 @@ export class GabineteService {
           demandas_urgentes: urgentDemands.rows,
           emendas_travadas: bottleneckEmendas.rows,
           editais_encerrando: closingEditais.rows,
+          radar_anti_perda: radarAntiPerda,
         },
         setores: sectors,
       };
     });
+  }
+
+  /**
+   * Radar anti-perda (Emendas v3 / M2): emendas da Luizianne com risco de perda do recurso —
+   * RAP cancelado ou inscrito não pago, ou prazo de regularização vencido/vencendo em até 30 dias.
+   * Tolerante à ausência da migration 033 (retorna null em vez de derrubar o painel).
+   */
+  private async radarAntiPerdaResumo() {
+    try {
+      const { rows } = await this.pool.query(`
+        WITH base AS (
+          SELECT eo.id, eo.ano, eo.codigo_emenda,
+                 COALESCE(et.objeto_titulo, eo.descricao) AS objeto,
+                 COALESCE(et.valor_cota_luizianne, eo.valor_dotacao, 0)::numeric(16,2) AS valor,
+                 COALESCE(eo.valor_resto_cancelado, 0) AS rap_cancelado,
+                 GREATEST(COALESCE(eo.valor_resto_inscrito, 0) - COALESCE(eo.valor_resto_pago, 0) - COALESCE(eo.valor_resto_cancelado, 0), 0) AS rap_aberto,
+                 et.prazo_regularizacao,
+                 (et.prazo_regularizacao - CURRENT_DATE)::int AS dias_para_prazo,
+                 COALESCE(et.execution_stage, '') AS stage
+            FROM emendas_orcamentarias eo
+            LEFT JOIN emenda_tracking et ON et.emenda_id = eo.id
+           WHERE (eo.nome_autor IS NULL OR btrim(eo.nome_autor) = '' OR eo.nome_autor ILIKE '%LUIZIANNE%')
+        )
+        SELECT id, ano, codigo_emenda, objeto, valor, rap_cancelado, rap_aberto, prazo_regularizacao, dias_para_prazo,
+               CASE
+                 WHEN rap_cancelado > 0
+                   OR (stage <> 'entregue_inaugurado' AND dias_para_prazo IS NOT NULL AND dias_para_prazo <= 10)
+                   OR (rap_aberto > 0 AND ano <= EXTRACT(YEAR FROM CURRENT_DATE)::int - 2)
+                 THEN 'critico'
+                 ELSE 'alto'
+               END AS nivel
+          FROM base
+         WHERE rap_cancelado > 0
+            OR rap_aberto > 0.01
+            OR (stage <> 'entregue_inaugurado' AND dias_para_prazo IS NOT NULL AND dias_para_prazo <= 30)
+         ORDER BY CASE WHEN rap_cancelado > 0 OR (dias_para_prazo IS NOT NULL AND dias_para_prazo <= 10) THEN 0 ELSE 1 END,
+                  dias_para_prazo ASC NULLS LAST,
+                  valor DESC
+         LIMIT 50
+      `);
+      return {
+        total: rows.length,
+        criticos: rows.filter((r: any) => r.nivel === 'critico').length,
+        valor_em_risco: rows.reduce((acc: number, r: any) => acc + Number(r.valor ?? 0), 0),
+        itens: rows.slice(0, 6),
+      };
+    } catch {
+      // Tabela/colunas da 033 ausentes ou erro pontual: o painel segue sem o radar.
+      return null;
+    }
   }
 
   async territorioOverview() {
