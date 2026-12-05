@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
+import type { TransferegovEnrichmentItem } from './transferegov-api.client';
 
 export interface EmendasOrcFilter {
   casa?: 'CD' | 'SF';
@@ -477,6 +478,105 @@ export class EmendasOrcRepository {
        GROUP BY uf
        ORDER BY pago DESC NULLS LAST
     `);
+    return rows;
+  }
+
+  // ── Transferegov.br (API pública, sem chave) ────────────────────────────
+
+  /** Códigos de emenda (já 100% Luizianne) que ainda não foram cruzados com o Transferegov. */
+  async listCodigosForTransferegovSync(limit = 80): Promise<Array<{ id: number; codigo_emenda: string; ano: number }>> {
+    const { rows } = await this.pool.query(
+      `SELECT id, codigo_emenda, ano
+         FROM emendas_orcamentarias
+        WHERE codigo_emenda ~ '^[0-9]{8,}$'
+          AND (transferegov_synced_at IS NULL OR transferegov_synced_at < now() - INTERVAL '7 days')
+        ORDER BY transferegov_synced_at ASC NULLS FIRST, ano DESC
+        LIMIT $1`,
+      [limit],
+    );
+    return rows;
+  }
+
+  async markTransferegovSynced(emendaId: number): Promise<void> {
+    await this.pool.query(
+      `UPDATE emendas_orcamentarias SET transferegov_synced_at = now() WHERE id = $1`,
+      [emendaId],
+    );
+  }
+
+  async upsertTransferegov(items: TransferegovEnrichmentItem[]): Promise<{ upserted: number; errors: number }> {
+    let upserted = 0;
+    let errors = 0;
+    for (const it of items) {
+      try {
+        await this.pool.query(
+          `INSERT INTO emenda_transferegov (
+             emenda_id, codigo_emenda, modalidade, id_origem, numero_instrumento, ano, nome_parlamentar,
+             situacao, objeto, titulo_projeto, meta_fisica, beneficiario_nome, beneficiario_cnpj,
+             unidade_executora, unidade_executora_sigla, banco, agencia, conta, situacao_conta,
+             situacao_relatorio_gestao, vigencia_inicio, vigencia_fim, valor_total, valor_contrapartida,
+             percentual_execucao_fisica, raw, synced_at
+           ) VALUES (
+             (SELECT id FROM emendas_orcamentarias WHERE codigo_emenda = $1::text LIMIT 1),
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+             $19, $20, $21, $22, $23, $24, $25::jsonb, now()
+           )
+           ON CONFLICT (modalidade, id_origem) DO UPDATE SET
+             emenda_id                  = COALESCE(EXCLUDED.emenda_id, emenda_transferegov.emenda_id),
+             codigo_emenda              = COALESCE(EXCLUDED.codigo_emenda, emenda_transferegov.codigo_emenda),
+             numero_instrumento         = COALESCE(EXCLUDED.numero_instrumento, emenda_transferegov.numero_instrumento),
+             ano                        = COALESCE(EXCLUDED.ano, emenda_transferegov.ano),
+             nome_parlamentar           = COALESCE(EXCLUDED.nome_parlamentar, emenda_transferegov.nome_parlamentar),
+             situacao                   = COALESCE(EXCLUDED.situacao, emenda_transferegov.situacao),
+             objeto                     = COALESCE(EXCLUDED.objeto, emenda_transferegov.objeto),
+             titulo_projeto             = COALESCE(EXCLUDED.titulo_projeto, emenda_transferegov.titulo_projeto),
+             meta_fisica                = COALESCE(EXCLUDED.meta_fisica, emenda_transferegov.meta_fisica),
+             beneficiario_nome          = COALESCE(EXCLUDED.beneficiario_nome, emenda_transferegov.beneficiario_nome),
+             beneficiario_cnpj          = COALESCE(EXCLUDED.beneficiario_cnpj, emenda_transferegov.beneficiario_cnpj),
+             unidade_executora          = COALESCE(EXCLUDED.unidade_executora, emenda_transferegov.unidade_executora),
+             unidade_executora_sigla    = COALESCE(EXCLUDED.unidade_executora_sigla, emenda_transferegov.unidade_executora_sigla),
+             banco                      = COALESCE(EXCLUDED.banco, emenda_transferegov.banco),
+             agencia                    = COALESCE(EXCLUDED.agencia, emenda_transferegov.agencia),
+             conta                      = COALESCE(EXCLUDED.conta, emenda_transferegov.conta),
+             situacao_conta             = COALESCE(EXCLUDED.situacao_conta, emenda_transferegov.situacao_conta),
+             situacao_relatorio_gestao  = COALESCE(EXCLUDED.situacao_relatorio_gestao, emenda_transferegov.situacao_relatorio_gestao),
+             vigencia_inicio            = COALESCE(EXCLUDED.vigencia_inicio, emenda_transferegov.vigencia_inicio),
+             vigencia_fim               = COALESCE(EXCLUDED.vigencia_fim, emenda_transferegov.vigencia_fim),
+             valor_total                = COALESCE(EXCLUDED.valor_total, emenda_transferegov.valor_total),
+             valor_contrapartida        = COALESCE(EXCLUDED.valor_contrapartida, emenda_transferegov.valor_contrapartida),
+             percentual_execucao_fisica = COALESCE(EXCLUDED.percentual_execucao_fisica, emenda_transferegov.percentual_execucao_fisica),
+             raw                        = EXCLUDED.raw,
+             synced_at                  = now()`,
+          [
+            it.codigo_emenda, it.modalidade, it.id_origem, it.numero_instrumento, it.ano, it.nome_parlamentar,
+            it.situacao, it.objeto, it.titulo_projeto, it.meta_fisica, it.beneficiario_nome, it.beneficiario_cnpj,
+            it.unidade_executora, it.unidade_executora_sigla, it.banco, it.agencia, it.conta, it.situacao_conta,
+            it.situacao_relatorio_gestao, it.vigencia_inicio, it.vigencia_fim, it.valor_total, it.valor_contrapartida,
+            it.percentual_execucao_fisica, JSON.stringify(it.raw ?? {}),
+          ],
+        );
+        upserted++;
+      } catch {
+        errors++;
+      }
+    }
+    return { upserted, errors };
+  }
+
+  async findTransferegovByEmenda(emendaId: number) {
+    const { rows } = await this.pool.query(
+      `SELECT t.id, t.emenda_id, t.codigo_emenda, t.modalidade, t.id_origem, t.numero_instrumento, t.ano,
+              t.nome_parlamentar, t.situacao, t.objeto, t.titulo_projeto, t.meta_fisica,
+              t.beneficiario_nome, t.beneficiario_cnpj, t.unidade_executora, t.unidade_executora_sigla,
+              t.banco, t.agencia, t.conta, t.situacao_conta, t.situacao_relatorio_gestao,
+              t.vigencia_inicio, t.vigencia_fim, t.valor_total, t.valor_contrapartida,
+              t.percentual_execucao_fisica, t.synced_at
+         FROM emenda_transferegov t
+         JOIN emendas_orcamentarias e ON e.id = $1
+        WHERE t.emenda_id = e.id OR (t.codigo_emenda IS NOT NULL AND t.codigo_emenda = e.codigo_emenda)
+        ORDER BY t.modalidade, t.synced_at DESC`,
+      [emendaId],
+    );
     return rows;
   }
 }

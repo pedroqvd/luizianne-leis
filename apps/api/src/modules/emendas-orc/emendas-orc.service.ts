@@ -33,4 +33,8 @@ export class EmendasOrcService {
   byUf() {
     return this.cache.wrap('emendas-orc:byUf', 600, () => this.repo.byUf());
   }
+
+  transferegov(id: number) {
+    return this.cache.wrap(`emendas-orc:transferegov:${id}`, 600, () => this.repo.findTransferegovByEmenda(id));
+  }
 }

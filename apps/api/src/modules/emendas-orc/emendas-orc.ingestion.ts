@@ -12,6 +12,14 @@ import {
   EmendasOrcRepository,
 } from './emendas-orc.repository';
 import { CacheService } from '../../infra/cache/cache.service';
+import {
+  isLuiziannePix,
+  mapFundoAFundoToEnrichment,
+  mapPixToEnrichment,
+  mapTedToEnrichment,
+  TransferegovApiClient,
+  TransferegovEnrichmentItem,
+} from './transferegov-api.client';
 
 export function parseBrNumber(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -207,24 +215,109 @@ export class EmendasOrcIngestion {
     private readonly client: TransparenciaApiClient,
     private readonly repo: EmendasOrcRepository,
     private readonly cache: CacheService,
+    private readonly transferegov: TransferegovApiClient,
   ) {}
 
   @Cron(process.env.EMENDAS_ORC_CRON ?? '0 3 * * 5')
   async run() {
-    if (!this.client.available) {
-      this.logger.warn('TransparenciaApiClient não disponível — configure TRANSPARENCIA_API_KEY');
-      return;
-    }
     if (this.running) {
       this.logger.warn('emendas ingestion already running, skipping');
       return;
     }
     this.running = true;
     try {
-      await this.ingest();
+      if (this.client.available) {
+        try {
+          await this.ingest();
+        } catch (err: any) {
+          this.logger.error(`Portal da Transparência falhou: ${err?.message ?? err}`);
+        }
+      } else {
+        this.logger.warn('TransparenciaApiClient não disponível — configure TRANSPARENCIA_API_KEY (Transferegov segue rodando)');
+      }
+      // Transferegov.br é público e gratuito (sem chave): roda SEMPRE, com ou sem TRANSPARENCIA_API_KEY.
+      await this.syncTransferegov();
     } finally {
       this.running = false;
     }
+  }
+
+  /**
+   * Enriquecimento via Transferegov.br (custo R$ 0, sem chave):
+   *  - PIX: descobre planos de ação pelo nome da parlamentar (revalidado: só Luizianne)
+   *  - TED / Fundo a Fundo: cruza pelos códigos de emenda já da Luizianne em emendas_orcamentarias
+   */
+  async syncTransferegov(): Promise<{ pix: number; ted: number; fundoAFundo: number; errors: number }> {
+    const result = { pix: 0, ted: 0, fundoAFundo: 0, errors: 0 };
+    if (!this.transferegov.available) {
+      this.logger.warn('Transferegov desabilitado (TRANSFEREGOV_DISABLED=true)');
+      return result;
+    }
+    this.logger.log('starting Transferegov.br enrichment (PIX / TED / Fundo a Fundo — origem: Luizianne Lins)');
+
+    // 1) Emendas PIX (Transferências Especiais)
+    const maxPix = Number(process.env.TRANSFEREGOV_MAX_PIX ?? 300);
+    try {
+      const planos = (await this.transferegov.listPixPlanosLuizianne()).filter(isLuiziannePix);
+      const items: TransferegovEnrichmentItem[] = [];
+      for (const plano of planos.slice(0, maxPix)) {
+        try {
+          const det = await this.transferegov.getPixDetalhes(plano.id_plano_acao);
+          items.push(mapPixToEnrichment(plano, det));
+        } catch (err: any) {
+          result.errors++;
+          this.logger.warn(`PIX ${plano.id_plano_acao}: detalhes indisponíveis (${err?.message}) — gravando só o plano`);
+          items.push(mapPixToEnrichment(plano));
+        }
+      }
+      const res = await this.repo.upsertTransferegov(items);
+      result.pix = res.upserted;
+      result.errors += res.errors;
+    } catch (err: any) {
+      result.errors++;
+      this.logger.warn(`Transferegov PIX falhou: ${err?.message ?? err}`);
+    }
+
+    // 2) TED e Fundo a Fundo por código de emenda (já 100% Luizianne)
+    const limit = Number(process.env.TRANSFEREGOV_MAX_EMENDAS ?? 80);
+    let candidates: Array<{ id: number; codigo_emenda: string; ano: number }> = [];
+    try {
+      candidates = await this.repo.listCodigosForTransferegovSync(limit);
+    } catch (err: any) {
+      result.errors++;
+      this.logger.warn(`Transferegov: falha ao listar emendas candidatas: ${err?.message ?? err}`);
+    }
+    for (const cand of candidates) {
+      const codigo = cand.codigo_emenda.trim();
+      try {
+        const teds = await this.transferegov.listTedPorEmenda(codigo);
+        const fafs = await this.transferegov.listFundoAFundoPorEmenda(codigo);
+        const items = [
+          ...teds.map((t) => mapTedToEnrichment(codigo, t)),
+          ...fafs.map((f) => mapFundoAFundoToEnrichment(codigo, f)),
+        ];
+        if (items.length) {
+          const res = await this.repo.upsertTransferegov(items);
+          result.errors += res.errors;
+        }
+        result.ted += teds.length;
+        result.fundoAFundo += fafs.length;
+        await this.repo.markTransferegovSynced(cand.id);
+      } catch (err: any) {
+        result.errors++;
+        this.logger.warn(`Transferegov TED/FAF ignorado para ${codigo}: ${err?.message ?? err}`);
+      }
+    }
+
+    try {
+      await this.cache.invalidate('emendas-orc:*');
+    } catch {
+      /* cache opcional */
+    }
+    this.logger.log(
+      `Transferegov done: pix=${result.pix} ted=${result.ted} fundo_a_fundo=${result.fundoAFundo} errors=${result.errors}`,
+    );
+    return result;
   }
 
   async ingest(): Promise<{ upserted: number; docsEnriched: number }> {

@@ -50,6 +50,12 @@ export class EmendasOrcController {
   @Get('by-uf')
   byUf() { return this.service.byUf(); }
 
+  /** Enriquecimento Transferegov.br (PIX / TED / Fundo a Fundo) de uma emenda. */
+  @Get(':id/transferegov')
+  transferegov(@Param('id', ParseIntPipe) id: number) {
+    return this.service.transferegov(id);
+  }
+
   @Get(':id')
   findById(@Param('id', ParseIntPipe) id: number) {
     return this.service.findById(id);
